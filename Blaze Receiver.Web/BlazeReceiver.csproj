@@ -10,6 +10,10 @@
     <Authors>Ibi Keller</Authors>
     <Company>Infirmary Integrated</Company>
     <Description>Web companion app: connects to the Mirror server and displays a broadcasted scenario's live vital signs/waveforms.</Description>
+    <!-- Only takes effect on `dotnet publish`; `dotnet build`/`dotnet run` (the dev server)
+         keep using the interpreter, which is why AOT doesn't show up until you serve a
+         published build. -->
+    <RunAOTCompilation>true</RunAOTCompilation>
   </PropertyGroup>
 
   <ItemGroup>

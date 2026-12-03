@@ -117,13 +117,13 @@ namespace BlazeReceiver.Services {
         }
 
         // Flattened [x0,y0,x1,y1,...] for cheap JS interop marshaling (avoids per-point objects).
-        // Blazor's default JSInterop array marshaling (JSON-based, no AOT) costs roughly
-        // proportional to element count -- profiling showed ~100ms per drawTraceBatch call
-        // at full resolution (~1300 points/lead), which is the actual source of the reported
-        // lag (the C# math and JS canvas draw are both sub-millisecond). maxPoints caps what
-        // crosses the interop boundary; canvases are at most ~1000px wide so anything beyond
-        // a few hundred points/lead is invisible to the eye anyway.
-        public double [] GetPointsFlat (Lead.Values lead, int maxPoints = 150) {
+        // Without AOT (RunAOTCompilation in BlazeReceiver.csproj, only applied on `dotnet
+        // publish`), Blazor's interpreted JSInterop marshaling cost ~100ms per drawTraceBatch
+        // call at full resolution (~1300 points/lead) -- that was the actual source of the
+        // reported lag, not the C# math or JS canvas draw (both sub-millisecond). Downsampling
+        // via maxPoints masked that but visibly flattened fast waveform detail (e.g. atrial
+        // flutter's F-waves). With AOT it isn't needed -- full resolution measured ~30fps.
+        public double [] GetPointsFlat (Lead.Values lead, int maxPoints = int.MaxValue) {
             Strip strip = Strips [lead];
             List<PointD>? points = strip.Points;
             if (points is null)
