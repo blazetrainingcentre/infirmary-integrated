@@ -29,17 +29,34 @@ namespace BlazeReceiver.Services {
             Lead.Values.ECGII, Lead.Values.SPO2, Lead.Values.ETCO2, Lead.Values.ABP,
         };
 
+        // Length (seconds) of the dedicated bottom-of-screen Lead II rhythm strip on the
+        // 12-lead panel -- longer than the 6s snapshot leads, same convention as a real
+        // 12-lead printout's continuous rhythm strip, to catch arrhythmias the short
+        // snapshot leads could miss between beats.
+        public const double RhythmStripLength = 10.0;
+
         // Primary monitor trace (Lead II) -- kept as its own property for the existing
         // single-strip monitor/defib panels, same instance as Strips[Lead.Values.ECGII].
         public Strip Strip => Strips [Lead.Values.ECGII];
 
         public IReadOnlyDictionary<Lead.Values, Strip> Strips { get; }
 
+        // Separate Strip instance (not in the Strips dictionary, which only allows one
+        // Strip per Lead.Values) so it can run at RhythmStripLength independently of the
+        // regular 6s Lead II strip used by the monitor/defib/12-lead-grid panels.
+        private readonly Strip _rhythmStripII;
+        private bool _rhythmStripActive;
+
         // Only these leads are scrolled/advanced each tick -- WASM is interpreted (no JIT),
         // so running all 12+ leads' waveform math continuously regardless of which panel is
         // on screen was the actual source of the reported lag, not the JS draw calls. The
         // receiver updates this via SetActiveLeads() whenever it switches panels.
         private HashSet<Lead.Values> _activeLeads = new (MonitorLeads);
+
+        // Set by the receiver's Defib panel while in Sync mode -- mirrors the desktop app's
+        // DeviceDefib, which calls Strip.Add_Beat__Defib_Sync() alongside the QRS/ventricular
+        // electrical beat so a sync marker is drawn above each sensed beat.
+        public bool SyncMode { get; set; }
 
         // Raised on every R-wave/QRS beat -- the receiver's audio beep hooks this,
         // mirroring the desktop app's PlayAudioTone(ToneSources.ECG/SPO2, ...).
@@ -63,6 +80,8 @@ namespace BlazeReceiver.Services {
                         : new Strip (lead, timerSimulation);
             Strips = strips;
 
+            _rhythmStripII = new Strip (Lead.Values.ECGII, RhythmStripLength, timerSimulation);
+
             // Checks every 20ms whether it's time for the next beat -- cheap, and keeps pace
             // with physiology changes (HR) applied mid-interval by the next Mirror update.
             _beatScheduler = new System.Threading.Timer (_ => Tick (), null, 0, 20);
@@ -78,19 +97,25 @@ namespace BlazeReceiver.Services {
                 case Physiology.PhysiologyEventTypes.Defibrillation:
                     foreach (Strip s in Strips.Values)
                         s.Add_Beat__Cardiac_Defibrillation (_physiology);
+                    _rhythmStripII.Add_Beat__Cardiac_Defibrillation (_physiology);
                     break;
                 case Physiology.PhysiologyEventTypes.PacermakerSpike:
                     foreach (Strip s in Strips.Values)
                         s.Add_Beat__Cardiac_Pacemaker (_physiology);
+                    _rhythmStripII.Add_Beat__Cardiac_Pacemaker (_physiology);
                     break;
             }
         }
 
         public void SetActiveLeads (IEnumerable<Lead.Values> leads) => _activeLeads = new HashSet<Lead.Values> (leads);
 
+        public void SetRhythmStripActive (bool active) => _rhythmStripActive = active;
+
         private void Tick () {
             foreach (Lead.Values lead in _activeLeads)
                 Strips [lead].Scroll ();
+            if (_rhythmStripActive)
+                _rhythmStripII.Scroll ();
 
             if (_activeLeads.Contains (Lead.Values.ETCO2) && DateTime.UtcNow >= _nextBreathAt) {
                 Strip etco2 = Strips [Lead.Values.ETCO2];
@@ -108,7 +133,16 @@ namespace BlazeReceiver.Services {
                 s.Add_Beat__Cardiac_Baseline (_physiology);
                 s.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
                 s.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
+                if (SyncMode)
+                    s.Add_Beat__Defib_Sync (_physiology);
                 s.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
+            }
+
+            if (_rhythmStripActive) {
+                _rhythmStripII.Add_Beat__Cardiac_Baseline (_physiology);
+                _rhythmStripII.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
+                _rhythmStripII.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
+                _rhythmStripII.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
             }
 
             Beat?.Invoke (this, EventArgs.Empty);
@@ -123,8 +157,11 @@ namespace BlazeReceiver.Services {
         // reported lag, not the C# math or JS canvas draw (both sub-millisecond). Downsampling
         // via maxPoints masked that but visibly flattened fast waveform detail (e.g. atrial
         // flutter's F-waves). With AOT it isn't needed -- full resolution measured ~30fps.
-        public double [] GetPointsFlat (Lead.Values lead, int maxPoints = int.MaxValue) {
-            Strip strip = Strips [lead];
+        public double [] GetPointsFlat (Lead.Values lead, int maxPoints = int.MaxValue) => GetPointsFlat (Strips [lead], maxPoints);
+
+        public double [] GetRhythmStripPoints (int maxPoints = int.MaxValue) => GetPointsFlat (_rhythmStripII, maxPoints);
+
+        private static double [] GetPointsFlat (Strip strip, int maxPoints) {
             List<PointD>? points = strip.Points;
             if (points is null)
                 return Array.Empty<double> ();
@@ -144,6 +181,23 @@ namespace BlazeReceiver.Services {
         }
 
         public double [] GetPointsFlat () => GetPointsFlat (Lead.Values.ECGII);
+
+        // Times (seconds along the strip, same coordinate space as GetPointsFlat's X) of
+        // Defib Sync markers -- the receiver's JS canvas draws a small tick above the trace
+        // at each of these, mirroring the desktop app's sync-mode indicator.
+        public double [] GetSyncMarkers (Lead.Values lead) {
+            Strip strip = Strips [lead];
+            lock (strip.LockEvents) {
+                if (strip.Events is null)
+                    return Array.Empty<double> ();
+
+                List<double> times = new ();
+                foreach (II.Drawing.Event e in strip.Events)
+                    if (e.Type == II.Drawing.Event.Types.Sync)
+                        times.Add (e.X);
+                return times.ToArray ();
+            }
+        }
 
         public void Dispose () {
             _physiology.PhysiologyEvent -= OnPhysiologyEvent;

@@ -97,6 +97,10 @@
                             <div class="defib-pacer-actions"><button class="defib-pacer-start-stop @(_pacingActive ? "danger" : "")" @onclick="TogglePacing">@(_pacingActive ? "Stop pacing" : "Start pacing")</button>@if (_pacingActive) { <button class="secondary" @onclick="TogglePacePause">@(_pacingPaused ? "Resume" : "Pause")</button> }</div>
                         </div>
                     }
+                    <div class="defib-zone defib-vitals-row">
+                        <div class="monitor-param hr"><div class="monitor-param-label">HR</div><div class="monitor-param-value">@_mirror!.Physiology.HR <small>bpm</small></div></div>
+                        <div class="monitor-param nbp"><div class="monitor-param-label">NIBP</div><div class="monitor-param-value bp-value">@_mirror.Physiology.NSBP<span class="monitor-param-sub">/@_mirror.Physiology.NDBP</span> <small>mmHg</small></div></div>
+                    </div>
                 </div>
             </div>
             <footer class="device-statusbar"><span>READY · SELF-TEST PASSED</span><span>@StatusLine()</span></footer>
@@ -107,21 +111,16 @@
         <section class="monitor-screen twelve-lead-screen @(_pinkPaper ? "pink-paper" : "")" id="twelveLeadScreen" aria-label="Live 12-lead diagnostic ECG">
             <div class="monitor-toolbar">
                 <div class="device-identity"><span class="monitor-toolbar-title">BLAZE CARDIO-PRO <span class="device-model">12X</span></span><span class="device-subtitle">Live diagnostic 12-lead ECG</span></div>
-                <div class="twelve-patient-strip"><strong>LIVE MIRROR</strong><span>BP @_mirror!.Physiology.NSBP/@_mirror.Physiology.NDBP</span><span>HR @_mirror.Physiology.HR bpm</span></div>
+                <div class="twelve-patient-strip"><strong>LIVE MIRROR</strong><span>BP @_mirror!.Physiology.NSBP/@_mirror.Physiology.NDBP</span><span>VENT RATE @_mirror.Physiology.HR bpm</span><span>QRS @Milliseconds(_mirror.Physiology.QRSInterval) ms</span><span>QTc @Milliseconds(_mirror.Physiology.QTcInterval) ms</span></div>
                 <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" @onclick="TogglePinkPaper">@(_pinkPaper ? "🎨 Pink Paper" : "🎨 Dark Scope")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button></div>
             </div>
             <div class="twelve-lead-body">
                 <div class="twelve-lead-stage">
                     @if (_frozen) { <span class="freeze-badge twelve-freeze">FROZEN</span> }
                     <div class="twelve-lead-grid">@foreach (Lead.Values lead in EcgTraceEngine.TwelveLeads) { <div class="twelve-lead-tile"><span class="twelve-lead-tile-label">@LeadLabel(lead)</span><canvas id="@LeadCanvasId(lead)" class="trace" width="320" height="125"></canvas></div> }</div>
+                    <div class="monitor-wave-row twelve-rhythm-row"><span class="monitor-channel-label">II <small>10s rhythm strip</small></span><canvas id="twelveRhythmCanvas" class="trace" width="1000" height="90"></canvas></div>
                     <footer class="ecg-specbar"><span>25 mm/s</span><span>10 mm/mV</span><span>0.05–150 Hz</span><span>AC 60 Hz: ON</span></footer>
                 </div>
-                <aside class="twelve-measurements">
-                    <div class="measurement-heading">Global ECG Measurements</div>
-                    <div class="measurement-grid"><div><span>VENT RATE</span><strong class="green">@_mirror.Physiology.HR</strong><small>bpm</small></div><div><span>QRS DUR</span><strong>@Milliseconds(_mirror.Physiology.QRSInterval)</strong><small>ms</small></div><div><span>QTc</span><strong>@Milliseconds(_mirror.Physiology.QTcInterval)</strong><small>ms</small></div><div><span>SpO₂</span><strong class="cyan">@_mirror.Physiology.SPO2</strong><small>%</small></div><div><span>RESP RATE</span><strong>@_mirror.Physiology.RR</strong><small>rpm</small></div><div><span>EtCO₂</span><strong class="yellow">@_mirror.Physiology.ETCO2</strong><small>mmHg</small></div></div>
-                    <div class="rhythm-summary"><span>Broadcast rhythm</span><strong>@RhythmLabel()</strong><small>Interpretation follows the live broadcaster state; no local diagnostic override is applied.</small></div>
-                    <div class="lead-status-card"><span class="live-dot"></span><strong>12/12 LEADS ACTIVE</strong><small>Synchronized from one beat scheduler</small></div>
-                </aside>
             </div>
         </section>
     }
@@ -231,15 +230,17 @@
                     new [] { _trace.GetPointsFlat (Lead.Values.ECGII) },
                     new [] { II.Rhythm.Strip.DefaultLength },
                     new [] { 1.0 },
-                    new [] { "#00e676" });
+                    new [] { "#00e676" },
+                    new [] { _trace.GetSyncMarkers (Lead.Values.ECGII) });
             } else {
                 string leadColor = _pinkPaper ? "#000000" : "#00e676";
                 Lead.Values [] leads = EcgTraceEngine.TwelveLeads;
-                string [] canvasIds = new string [leads.Length];
-                double [] [] pointSets = new double [leads.Length] [];
-                double [] stripLengths = new double [leads.Length];
-                double [] amplitudes = new double [leads.Length];
-                string [] colors = new string [leads.Length];
+                int tileCount = leads.Length + 1; // + bottom 10s Lead II rhythm strip
+                string [] canvasIds = new string [tileCount];
+                double [] [] pointSets = new double [tileCount] [];
+                double [] stripLengths = new double [tileCount];
+                double [] amplitudes = new double [tileCount];
+                string [] colors = new string [tileCount];
                 for (int i = 0; i < leads.Length; i++) {
                     canvasIds [i] = LeadCanvasId (leads [i]);
                     pointSets [i] = _trace.GetPointsFlat (leads [i]);
@@ -247,6 +248,11 @@
                     amplitudes [i] = 1.0;
                     colors [i] = leadColor;
                 }
+                canvasIds [leads.Length] = "twelveRhythmCanvas";
+                pointSets [leads.Length] = _trace.GetRhythmStripPoints ();
+                stripLengths [leads.Length] = EcgTraceEngine.RhythmStripLength;
+                amplitudes [leads.Length] = 1.0;
+                colors [leads.Length] = leadColor;
                 await JS.InvokeVoidAsync ("drawTraceBatch", canvasIds, pointSets, stripLengths, amplitudes, colors);
             }
         } catch {
@@ -303,6 +309,7 @@
             ReceiverViews.TwelveLead => EcgTraceEngine.TwelveLeads,
             _ => EcgTraceEngine.MonitorLeads,
         });
+        _trace?.SetRhythmStripActive (view == ReceiverViews.TwelveLead);
     }
 
     private string ViewButtonClass (ReceiverViews view) => view == _receiverView ? "active" : "";
@@ -375,7 +382,7 @@
     };
 
     private string CapacitorBarClass () => _chargeState switch {
-        ChargeStates.Charging => "",
+        ChargeStates.Charging => "charging",
         ChargeStates.Charged => "charged",
         _ => "discharged",
     };
@@ -391,6 +398,9 @@
     private void SetMode (Modes mode) {
         _analyzeState = AnalyzeStates.Inactive;
         _mode = (mode == _mode && mode == Modes.Sync) ? Modes.Defib : mode;
+
+        if (_trace is not null)
+            _trace.SyncMode = _mode == Modes.Sync;
 
         if (_mode != Modes.Pacer && _pacingActive) {
             _pacingActive = false;

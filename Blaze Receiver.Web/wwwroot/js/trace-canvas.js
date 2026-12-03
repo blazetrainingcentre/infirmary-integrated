@@ -78,6 +78,23 @@ function paintTrace(trace) {
     }
 
     ctx.stroke();
+
+    // Defib Sync mode marker: a small downward tick above each sensed QRS, same
+    // idea as a real defibrillator's sync indicator above the rhythm trace.
+    if (trace.events && trace.events.length) {
+        ctx.fillStyle = "#ffea00";
+        for (const eventX of trace.events) {
+            const px = eventX * multX;
+            const tipY = 6 * pixelRatio;
+            const baseY = tipY + 8 * pixelRatio;
+            ctx.beginPath();
+            ctx.moveTo(px, baseY);
+            ctx.lineTo(px - 5 * pixelRatio, tipY);
+            ctx.lineTo(px + 5 * pixelRatio, tipY);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
 }
 
 function paintLatestTraceBatch() {
@@ -96,7 +113,7 @@ function paintLatestTraceBatch() {
         traceAnimationFrame = requestAnimationFrame(paintLatestTraceBatch);
 }
 
-window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengths, amplitudes, strokeColors) {
+window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengths, amplitudes, strokeColors, eventSets) {
     const count = Math.min(canvasIds.length, pointSets.length, stripLengths.length, amplitudes.length, strokeColors.length);
     const batch = new Array(count);
     for (let i = 0; i < count; i++) {
@@ -105,7 +122,8 @@ window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengt
             points: pointSets[i],
             stripLengthSeconds: stripLengths[i],
             amplitude: amplitudes[i],
-            strokeColor: strokeColors[i]
+            strokeColor: strokeColors[i],
+            events: eventSets ? eventSets[i] : null
         };
     }
 
