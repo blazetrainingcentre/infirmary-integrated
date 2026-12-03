@@ -35,6 +35,12 @@ namespace BlazeReceiver.Services {
 
         public IReadOnlyDictionary<Lead.Values, Strip> Strips { get; }
 
+        // Only these leads are scrolled/advanced each tick -- WASM is interpreted (no JIT),
+        // so running all 12+ leads' waveform math continuously regardless of which panel is
+        // on screen was the actual source of the reported lag, not the JS draw calls. The
+        // receiver updates this via SetActiveLeads() whenever it switches panels.
+        private HashSet<Lead.Values> _activeLeads = new (MonitorLeads);
+
         // Raised on every R-wave/QRS beat -- the receiver's audio beep hooks this,
         // mirroring the desktop app's PlayAudioTone(ToneSources.ECG/SPO2, ...).
         public event EventHandler? Beat;
@@ -80,11 +86,13 @@ namespace BlazeReceiver.Services {
             }
         }
 
-        private void Tick () {
-            foreach (Strip s in Strips.Values)
-                s.Scroll ();
+        public void SetActiveLeads (IEnumerable<Lead.Values> leads) => _activeLeads = new HashSet<Lead.Values> (leads);
 
-            if (DateTime.UtcNow >= _nextBreathAt) {
+        private void Tick () {
+            foreach (Lead.Values lead in _activeLeads)
+                Strips [lead].Scroll ();
+
+            if (_activeLeads.Contains (Lead.Values.ETCO2) && DateTime.UtcNow >= _nextBreathAt) {
                 Strip etco2 = Strips [Lead.Values.ETCO2];
                 etco2.Add_Breath__Respiratory_Baseline (_physiology);
                 etco2.Add_Breath__Respiratory_Inspiration (_physiology);
@@ -95,7 +103,8 @@ namespace BlazeReceiver.Services {
             if (DateTime.UtcNow < _nextBeatAt)
                 return;
 
-            foreach (Strip s in Strips.Values) {
+            foreach (Lead.Values lead in _activeLeads) {
+                Strip s = Strips [lead];
                 s.Add_Beat__Cardiac_Baseline (_physiology);
                 s.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
                 s.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
@@ -107,18 +116,28 @@ namespace BlazeReceiver.Services {
             _nextBeatAt = DateTime.UtcNow.AddSeconds (System.Math.Max (0.2, _physiology.GetHRInterval));
         }
 
-        // Flattened [x0,y0,x1,y1,...] for cheap JS interop marshaling (avoids per-point objects)
-        public double [] GetPointsFlat (Lead.Values lead) {
+        // Flattened [x0,y0,x1,y1,...] for cheap JS interop marshaling (avoids per-point objects).
+        // Blazor's default JSInterop array marshaling (JSON-based, no AOT) costs roughly
+        // proportional to element count -- profiling showed ~100ms per drawTraceBatch call
+        // at full resolution (~1300 points/lead), which is the actual source of the reported
+        // lag (the C# math and JS canvas draw are both sub-millisecond). maxPoints caps what
+        // crosses the interop boundary; canvases are at most ~1000px wide so anything beyond
+        // a few hundred points/lead is invisible to the eye anyway.
+        public double [] GetPointsFlat (Lead.Values lead, int maxPoints = 150) {
             Strip strip = Strips [lead];
             List<PointD>? points = strip.Points;
             if (points is null)
                 return Array.Empty<double> ();
 
             lock (strip.LockPoints) {
-                double [] flat = new double [points.Count * 2];
-                for (int i = 0; i < points.Count; i++) {
-                    flat [i * 2] = points [i].X;
-                    flat [i * 2 + 1] = points [i].Y;
+                int stride = System.Math.Max (1, (points.Count + maxPoints - 1) / maxPoints);
+                int outCount = (points.Count + stride - 1) / stride;
+                double [] flat = new double [outCount * 2];
+                int o = 0;
+                for (int i = 0; i < points.Count; i += stride) {
+                    flat [o * 2] = points [i].X;
+                    flat [o * 2 + 1] = points [i].Y;
+                    o++;
                 }
                 return flat;
             }

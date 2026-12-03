@@ -108,7 +108,7 @@
             <div class="monitor-toolbar">
                 <div class="device-identity"><span class="monitor-toolbar-title">BLAZE CARDIO-PRO <span class="device-model">12X</span></span><span class="device-subtitle">Live diagnostic 12-lead ECG</span></div>
                 <div class="twelve-patient-strip"><strong>LIVE MIRROR</strong><span>BP @_mirror!.Physiology.NSBP/@_mirror.Physiology.NDBP</span><span>HR @_mirror.Physiology.HR bpm</span></div>
-                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" @onclick="() => _pinkPaper = !_pinkPaper">@(_pinkPaper ? "🎨 Pink Paper" : "🎨 Dark Scope")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button></div>
+                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" @onclick="TogglePinkPaper">@(_pinkPaper ? "🎨 Pink Paper" : "🎨 Dark Scope")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button></div>
             </div>
             <div class="twelve-lead-body">
                 <div class="twelve-lead-stage">
@@ -177,6 +177,7 @@
         }
 
         _trace = new EcgTraceEngine (_mirror.Physiology, _mirror.Timer_Simulation);
+        _trace.SetActiveLeads (EcgTraceEngine.MonitorLeads);
         _trace.Beat += (_, _) => {
             if (_audioEnabled)
                 _ = JS.InvokeVoidAsync ("playEcgBeep", (double)_mirror.Physiology.SPO2);
@@ -193,7 +194,17 @@
         // Freeze stops the receiver's own redraw -- same as a real monitor's FREEZE
         // softkey -- the Mirror poll keeps running underneath so unfreezing jumps
         // straight to the broadcaster's current state rather than replaying a backlog.
-        if (_trace is null || _frozen || System.Threading.Interlocked.Exchange (ref _renderInProgress, 1) != 0)
+        if (_trace is null || _frozen)
+            return;
+
+        await DrawFrame ();
+    }
+
+    // Separate from the frozen/in-progress-gated render loop so a theme toggle (e.g.
+    // pink/dark paper) can force one repaint immediately even while frozen -- otherwise
+    // the canvas keeps showing the old trace color until Resume.
+    private async Task DrawFrame () {
+        if (_trace is null || System.Threading.Interlocked.Exchange (ref _renderInProgress, 1) != 0)
             return;
 
         try {
@@ -222,7 +233,7 @@
                     new [] { 1.0 },
                     new [] { "#00e676" });
             } else {
-                string leadColor = _pinkPaper ? "#7a1f2b" : "#00e676";
+                string leadColor = _pinkPaper ? "#000000" : "#00e676";
                 Lead.Values [] leads = EcgTraceEngine.TwelveLeads;
                 string [] canvasIds = new string [leads.Length];
                 double [] [] pointSets = new double [leads.Length] [];
@@ -277,11 +288,21 @@
 
     private void ToggleFreeze () => _frozen = !_frozen;
 
+    private async Task TogglePinkPaper () {
+        _pinkPaper = !_pinkPaper;
+        await DrawFrame ();
+    }
+
     private enum ReceiverViews { Monitor, Defib, TwelveLead }
 
     private async Task SetReceiverView (ReceiverViews view) {
         await JS.InvokeVoidAsync ("cancelTraceDrawing");
         _receiverView = view;
+        _trace?.SetActiveLeads (view switch {
+            ReceiverViews.Defib => new [] { Lead.Values.ECGII },
+            ReceiverViews.TwelveLead => EcgTraceEngine.TwelveLeads,
+            _ => EcgTraceEngine.MonitorLeads,
+        });
     }
 
     private string ViewButtonClass (ReceiverViews view) => view == _receiverView ? "active" : "";
