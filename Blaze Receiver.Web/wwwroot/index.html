@@ -5,7 +5,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Blaze Simulator</title>
-    <base href="/" />
+    <!-- Dynamic instead of a fixed "/" so this same build works both at the Cloudflare
+         Pages root and reverse-proxied under a subpath (e.g. blazetrainingcentre.in's
+         Vercel rewrite forwarding /simulator/* here) -- Blazor resolves every relative
+         asset/script URL against whatever base is in effect when the page loads. -->
+    <script>document.write ('<base href="' + (location.pathname.indexOf ('/simulator') === 0 ? '/simulator/' : '/') + '" />');</script>
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="css/blaze.css" />
