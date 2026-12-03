@@ -6,18 +6,44 @@
 // restrictions until the user's own click enables it.
 
 let audioCtx = null;
+let masterGain = null;
 
-function getAudioCtx() {
-    if (!audioCtx)
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended")
-        audioCtx.resume();
-    return audioCtx;
-}
+// Must be awaited directly from a user click. Calling resume() without awaiting it and
+// then starting an oscillator races the browser's autoplay policy, which was why the
+// previous implementation could report "Audio: On" while remaining completely silent.
+window.initializeMonitorAudio = async function initializeMonitorAudio() {
+    try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            console.warn("Web Audio is not supported by this browser.");
+            return false;
+        }
+
+        if (!audioCtx || audioCtx.state === "closed")
+            audioCtx = new AudioContextClass();
+
+        if (!masterGain) {
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 1;
+            masterGain.connect(audioCtx.destination);
+        }
+
+        if (audioCtx.state === "suspended")
+            await audioCtx.resume();
+
+        return audioCtx.state === "running";
+    } catch (error) {
+        console.warn("Unable to start monitor audio.", error);
+        return false;
+    }
+};
 
 function playSynthTone(freq, durationSec, waveType, volume) {
     try {
-        const ctx = getAudioCtx();
+        if (!audioCtx || audioCtx.state !== "running" || !masterGain)
+            return false;
+
+        const ctx = audioCtx;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = waveType || "sine";
@@ -25,11 +51,13 @@ function playSynthTone(freq, durationSec, waveType, volume) {
         gain.gain.setValueAtTime(volume ?? 0.07, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationSec);
         osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
+        gain.connect(masterGain);
+        osc.start(ctx.currentTime);
         osc.stop(ctx.currentTime + durationSec);
-    } catch {
-        // Ignore browser autoplay restrictions until the user has interacted with the page
+        return true;
+    } catch (error) {
+        console.warn("Unable to play monitor tone.", error);
+        return false;
     }
 }
 
@@ -37,13 +65,13 @@ function playSynthTone(freq, durationSec, waveType, volume) {
 // app's PlayAudioTone(ToneSources.SPO2, ...) uses (II.Math.Lerp(110, 330, spo2 / 100)).
 window.playEcgBeep = function playEcgBeep(spo2Percent) {
     const freq = 110 + (330 - 110) * (Math.max(0, Math.min(100, spo2Percent)) / 100);
-    playSynthTone(freq, 0.09, "sine", 0.06);
+    return playSynthTone(freq, 0.09, "sine", 0.09);
 };
 
 window.playChargeTone = function playChargeTone() {
-    playSynthTone(440, 0.25, "sawtooth", 0.05);
+    return playSynthTone(440, 0.25, "sawtooth", 0.07);
 };
 
 window.playShockThump = function playShockThump() {
-    playSynthTone(70, 0.35, "square", 0.12);
+    return playSynthTone(70, 0.35, "square", 0.15);
 };

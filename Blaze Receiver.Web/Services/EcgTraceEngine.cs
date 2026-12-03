@@ -25,6 +25,10 @@ namespace BlazeReceiver.Services {
             Lead.Values.ECGV4, Lead.Values.ECGV5, Lead.Values.ECGV6,
         };
 
+        public static readonly Lead.Values [] MonitorLeads = {
+            Lead.Values.ECGII, Lead.Values.SPO2, Lead.Values.ETCO2, Lead.Values.ABP,
+        };
+
         // Primary monitor trace (Lead II) -- kept as its own property for the existing
         // single-strip monitor/defib panels, same instance as Strips[Lead.Values.ECGII].
         public Strip Strip => Strips [Lead.Values.ECGII];
@@ -38,6 +42,7 @@ namespace BlazeReceiver.Services {
         private readonly Physiology _physiology;
         private readonly System.Threading.Timer _beatScheduler;
         private DateTime _nextBeatAt = DateTime.MinValue;
+        private DateTime _nextBreathAt = DateTime.MinValue;
 
         public EcgTraceEngine (Physiology physiology, Timer timerSimulation) {
             _physiology = physiology;
@@ -45,6 +50,11 @@ namespace BlazeReceiver.Services {
             Dictionary<Lead.Values, Strip> strips = new ();
             foreach (Lead.Values lead in TwelveLeads)
                 strips [lead] = new Strip (lead, timerSimulation);
+            foreach (Lead.Values lead in MonitorLeads)
+                if (!strips.ContainsKey (lead))
+                    strips [lead] = lead == Lead.Values.ETCO2
+                        ? new Strip (lead, Strip.DefaultLength * Strip.DefaultRespiratoryCoefficient, timerSimulation)
+                        : new Strip (lead, timerSimulation);
             Strips = strips;
 
             // Checks every 20ms whether it's time for the next beat -- cheap, and keeps pace
@@ -74,6 +84,14 @@ namespace BlazeReceiver.Services {
             foreach (Strip s in Strips.Values)
                 s.Scroll ();
 
+            if (DateTime.UtcNow >= _nextBreathAt) {
+                Strip etco2 = Strips [Lead.Values.ETCO2];
+                etco2.Add_Breath__Respiratory_Baseline (_physiology);
+                etco2.Add_Breath__Respiratory_Inspiration (_physiology);
+                etco2.Add_Breath__Respiratory_Expiration (_physiology);
+                _nextBreathAt = DateTime.UtcNow.AddSeconds (System.Math.Max (0.5, _physiology.GetRRInterval));
+            }
+
             if (DateTime.UtcNow < _nextBeatAt)
                 return;
 
@@ -81,6 +99,7 @@ namespace BlazeReceiver.Services {
                 s.Add_Beat__Cardiac_Baseline (_physiology);
                 s.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
                 s.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
+                s.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
             }
 
             Beat?.Invoke (this, EventArgs.Empty);
