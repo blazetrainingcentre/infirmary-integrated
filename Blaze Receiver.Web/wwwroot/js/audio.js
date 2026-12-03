@@ -61,17 +61,59 @@ function playSynthTone(freq, durationSec, waveType, volume) {
     }
 }
 
-// ECG "blip" on each R-wave/QRS beat -- pitch nudged by SpO2, same mapping the desktop
-// app's PlayAudioTone(ToneSources.SPO2, ...) uses (II.Math.Lerp(110, 330, spo2 / 100)).
+// ECG "blip" on each R-wave/QRS beat -- matches the desktop app's DeviceMonitor/DeviceDefib
+// PlayAudioTone(ToneSources.SPO2, ...): 150ms sine at II.Math.Lerp(110, 330, spo2 / 100).
 window.playEcgBeep = function playEcgBeep(spo2Percent) {
     const freq = 110 + (330 - 110) * (Math.max(0, Math.min(100, spo2Percent)) / 100);
-    return playSynthTone(freq, 0.12, "sine", 0.3);
+    return playSynthTone(freq, 0.15, "sine", 0.3);
 };
 
-window.playChargeTone = function playChargeTone() {
-    return playSynthTone(440, 0.25, "sawtooth", 0.25);
+// Continuous tone, same idea as the desktop app's charge/ready drone (DeviceDefib.
+// PlayAudioCharge loops a 440Hz tone while Charging and a 660Hz tone while Charged,
+// instead of a one-shot blip) -- held open via stopChargeTone() rather than a fixed
+// duration, since charge time/energy level can vary.
+let chargeOsc = null;
+
+function stopChargeOscillator() {
+    if (chargeOsc) {
+        try { chargeOsc.stop(); } catch { /* already stopped */ }
+        chargeOsc.disconnect();
+        chargeOsc = null;
+    }
+}
+
+function startChargeDrone(freq, volume) {
+    stopChargeOscillator();
+    if (!audioCtx || audioCtx.state !== "running" || !masterGain)
+        return false;
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start();
+    chargeOsc = osc;
+    return true;
+}
+
+window.playChargingTone = function playChargingTone() {
+    return startChargeDrone(440, 0.22);
 };
 
+window.playChargedTone = function playChargedTone() {
+    return startChargeDrone(660, 0.22);
+};
+
+window.stopChargeTone = function stopChargeTone() {
+    stopChargeOscillator();
+    return true;
+};
+
+// Not present in the desktop source (Defibrillate()/Cardiovert() trigger no dedicated
+// sound there) -- kept as a web-only embellishment for shock feedback.
 window.playShockThump = function playShockThump() {
     return playSynthTone(70, 0.35, "square", 0.45);
 };

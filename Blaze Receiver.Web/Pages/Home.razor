@@ -269,6 +269,7 @@
         _mirror?.Dispose ();
         _renderLoop = null;
         _ = JS.InvokeVoidAsync ("cancelTraceDrawing");
+        _ = JS.InvokeVoidAsync ("stopChargeTone");
         _trace = null;
         _mirror = null;
         _connected = false;
@@ -418,28 +419,38 @@
         _ = UpdatePacemaker ();
     }
 
-    private void EnergyDecrease () {
+    private async Task EnergyDecrease () {
         _chargeState = ChargeStates.Discharged;
         _defibEnergy = System.Math.Max (0, _defibEnergy - DefibEnergyIncrement);
+        await JS.InvokeVoidAsync ("stopChargeTone");
     }
 
-    private void EnergyIncrease () {
+    private async Task EnergyIncrease () {
         _chargeState = ChargeStates.Discharged;
         _defibEnergy = System.Math.Min (DefibEnergyMax, _defibEnergy + DefibEnergyIncrement);
+        await JS.InvokeVoidAsync ("stopChargeTone");
     }
 
+    // Charging/Charged play a continuous drone (stopped on Shock or an energy change
+    // mid-charge), matching DeviceDefib.PlayAudioCharge -- not a one-shot blip.
     private async Task Charge () {
         _analyzeState = AnalyzeStates.Inactive;
         _chargeState = ChargeStates.Charging;
         StateHasChanged ();
 
         if (_audioEnabled)
-            await JS.InvokeVoidAsync ("playChargeTone");
+            await JS.InvokeVoidAsync ("playChargingTone");
 
         await Task.Delay (3000);
 
+        if (_chargeState != ChargeStates.Charging)
+            return; // aborted (energy changed) while charging
+
         _chargeState = ChargeStates.Charged;
         StateHasChanged ();
+
+        if (_audioEnabled)
+            await JS.InvokeVoidAsync ("playChargedTone");
     }
 
     private async Task Shock () {
@@ -447,6 +458,7 @@
             return;
 
         _chargeState = ChargeStates.Discharged;
+        await JS.InvokeVoidAsync ("stopChargeTone");
 
         if (_audioEnabled)
             await JS.InvokeVoidAsync ("playShockThump");
