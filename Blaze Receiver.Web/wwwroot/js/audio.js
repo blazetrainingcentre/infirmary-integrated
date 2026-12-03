@@ -15,6 +15,12 @@ let masterGain = null;
 let audioEnabled = false;
 let heartbeatSource = null;
 let chargeSource = null;
+let heartbeatTimer = null;
+let heartbeatConfig = { heartRate: 0, spo2: 100, hasPulse: false };
+let alarmSource = null;
+let alarmPriority = null;
+let alarmLoadPromise = null;
+const alarmBuffers = new Map();
 let unlockListenersInstalled = false;
 const toneBufferCache = new Map();
 
@@ -117,6 +123,84 @@ function stopSource(source) {
     try { source.disconnect(); } catch { /* already disconnected */ }
 }
 
+function stopHeartbeatScheduler() {
+    if (heartbeatTimer !== null)
+        clearTimeout(heartbeatTimer);
+    heartbeatTimer = null;
+}
+
+function scheduleHeartbeat(delayMs) {
+    stopHeartbeatScheduler();
+    if (!audioEnabled || !heartbeatConfig.hasPulse || heartbeatConfig.heartRate <= 0)
+        return;
+
+    heartbeatTimer = setTimeout(async () => {
+        heartbeatTimer = null;
+        if (!audioEnabled || !heartbeatConfig.hasPulse || heartbeatConfig.heartRate <= 0)
+            return;
+
+        await window.playEcgBeep(heartbeatConfig.spo2);
+        scheduleHeartbeat(Math.max(200, 60000 / heartbeatConfig.heartRate));
+    }, Math.max(0, delayMs));
+}
+
+async function loadAlarmBuffers() {
+    if (alarmLoadPromise)
+        return alarmLoadPromise;
+
+    alarmLoadPromise = Promise.all([
+        ["low", "audio/Alarm_Low_Priority.wav"],
+        ["medium", "audio/Alarm_Medium_Priority.wav"],
+        ["high", "audio/Alarm_High_Priority.wav"]
+    ].map(async ([priority, relativeUrl]) => {
+        const response = await fetch(new URL(relativeUrl, document.baseURI));
+        if (!response.ok)
+            throw new Error(`Unable to load ${relativeUrl}: HTTP ${response.status}`);
+        const buffer = await audioCtx.decodeAudioData(await response.arrayBuffer());
+        alarmBuffers.set(priority, buffer);
+    })).catch(error => {
+        alarmLoadPromise = null;
+        console.warn("Unable to load monitor alarm sounds.", error);
+        throw error;
+    });
+
+    return alarmLoadPromise;
+}
+
+function stopVitalAlarm() {
+    stopSource(alarmSource);
+    alarmSource = null;
+}
+
+async function startVitalAlarm(priority) {
+    if (!audioEnabled || !priority)
+        return false;
+    if (alarmSource && alarmPriority === priority)
+        return true;
+
+    stopVitalAlarm();
+    await loadAlarmBuffers();
+    if (!audioEnabled || alarmPriority !== priority)
+        return false;
+
+    const buffer = alarmBuffers.get(priority);
+    if (!buffer)
+        return false;
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(masterGain);
+    source.start(audioCtx.currentTime);
+    alarmSource = source;
+    source.onended = () => {
+        try { source.disconnect(); } catch { /* already disconnected */ }
+        if (alarmSource === source)
+            alarmSource = null;
+    };
+    return true;
+}
+
 async function canPlayAudio() {
     if (!audioEnabled || !ensureAudioGraph())
         return false;
@@ -172,8 +256,10 @@ window.initializeMonitorAudio = async function initializeMonitorAudio() {
 
 window.disableMonitorAudio = function disableMonitorAudio() {
     audioEnabled = false;
+    stopHeartbeatScheduler();
     stopSource(heartbeatSource);
     stopSource(chargeSource);
+    stopVitalAlarm();
     heartbeatSource = null;
     chargeSource = null;
     if (audioCtx && masterGain)
@@ -187,6 +273,42 @@ window.playEcgBeep = async function playEcgBeep(spo2Percent) {
     const saturation = Math.max(0, Math.min(100, Number(spo2Percent) || 0));
     const frequency = 110 + (330 - 110) * (saturation / 100);
     return await playIITone(0.15, frequency, "heartbeat");
+};
+
+// The browser audio clock owns the recurring cadence. This avoids relying on a
+// background .NET timer to cross the WASM/JS boundary for every single beat.
+window.configureHeartbeatAudio = function configureHeartbeatAudio(heartRate, spo2Percent, hasPulse) {
+    const previousRate = heartbeatConfig.heartRate;
+    const wasPulsed = heartbeatConfig.hasPulse;
+    heartbeatConfig = {
+        heartRate: Math.max(0, Number(heartRate) || 0),
+        spo2: Math.max(0, Math.min(100, Number(spo2Percent) || 0)),
+        hasPulse: Boolean(hasPulse)
+    };
+
+    if (!audioEnabled || !heartbeatConfig.hasPulse || heartbeatConfig.heartRate <= 0) {
+        stopHeartbeatScheduler();
+        stopSource(heartbeatSource);
+        heartbeatSource = null;
+        return true;
+    }
+
+    if (heartbeatTimer === null || !wasPulsed || previousRate !== heartbeatConfig.heartRate)
+        scheduleHeartbeat(Math.max(200, 60000 / heartbeatConfig.heartRate));
+    return true;
+};
+
+window.configureVitalAlarm = async function configureVitalAlarm(priority) {
+    const normalized = ["low", "medium", "high"].includes(priority) ? priority : null;
+    if (normalized === alarmPriority && (normalized === null || alarmSource))
+        return true;
+
+    alarmPriority = normalized;
+    stopVitalAlarm();
+    if (!normalized || !audioEnabled)
+        return true;
+
+    return await startVitalAlarm(normalized);
 };
 
 // Matches DeviceDefib.PlayAudioCharge exactly: 3 s at 440 Hz during Charging,
@@ -217,7 +339,10 @@ window.getMonitorAudioDiagnostics = function getMonitorAudioDiagnostics() {
         contextState: audioCtx?.state ?? "not-created",
         sampleRate: audioCtx?.sampleRate ?? 0,
         heartbeatActive: Boolean(heartbeatSource),
-        chargeActive: Boolean(chargeSource)
+        heartbeatScheduled: heartbeatTimer !== null,
+        chargeActive: Boolean(chargeSource),
+        alarmPriority,
+        alarmActive: Boolean(alarmSource)
     };
 };
 

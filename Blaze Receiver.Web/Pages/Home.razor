@@ -154,7 +154,7 @@
         _connecting = true;
         _mirror = new MirrorClientService (JS);
         _mirror.StatusChanged += (_, s) => InvokeAsync (() => { _status = s; StateHasChanged (); });
-        _mirror.PhysiologyUpdated += (_, _) => InvokeAsync (StateHasChanged);
+        _mirror.PhysiologyUpdated += OnPhysiologyUpdated;
 
         Server.ServerResponse resp;
         try {
@@ -177,7 +177,6 @@
 
         _trace = new EcgTraceEngine (_mirror.Physiology, _mirror.Timer_Simulation);
         _trace.SetActiveLeads (EcgTraceEngine.MonitorLeads);
-        _trace.Beat += OnTraceBeat;
         _connected = true;
 
         // The browser paints the latest snapshot on requestAnimationFrame. This timer only
@@ -261,8 +260,6 @@
 
     private void Disconnect () {
         _renderLoop?.Dispose ();
-        if (_trace is not null)
-            _trace.Beat -= OnTraceBeat;
         _trace?.Dispose ();
         _mirror?.Disconnect ();
         _mirror?.Dispose ();
@@ -342,6 +339,8 @@
                 return;
             }
 
+            await SyncMonitorAudioState ();
+
             if (_chargeState == ChargeStates.Charging)
                 await JS.InvokeVoidAsync ("playChargingTone");
             else if (_chargeState == ChargeStates.Charged)
@@ -349,25 +348,60 @@
         }
     }
 
-    private void OnTraceBeat (object? sender, EventArgs e) {
-        if (!_audioEnabled || _mirror is null)
-            return;
-
-        double saturation = _mirror.Physiology.SPO2;
+    private void OnPhysiologyUpdated (object? sender, EventArgs e) {
         _ = InvokeAsync (async () => {
+            StateHasChanged ();
+            if (!_audioEnabled)
+                return;
+
             try {
-                bool played = await JS.InvokeAsync<bool> ("playEcgBeep", saturation);
-                if (!played) {
-                    _audioEnabled = false;
-                    _audioUnavailable = true;
-                    StateHasChanged ();
-                }
+                await SyncMonitorAudioState ();
             } catch (JSException) {
                 _audioEnabled = false;
                 _audioUnavailable = true;
                 StateHasChanged ();
             }
         });
+    }
+
+    private async Task SyncMonitorAudioState () {
+        if (_mirror is null)
+            return;
+
+        Physiology physiology = _mirror.Physiology;
+        await JS.InvokeVoidAsync ("configureHeartbeatAudio",
+            physiology.HR,
+            physiology.SPO2,
+            physiology.CardiacRhythm.HasVentricularPulse);
+
+        Alarm.Priorities? alarmPriority = ActiveVitalAlarmPriority (physiology);
+        await JS.InvokeVoidAsync ("configureVitalAlarm", alarmPriority?.ToString ().ToLowerInvariant ());
+    }
+
+    // The Mirror payload contains physiology, not the desktop monitor's device settings.
+    // Use II Library's own enabled adult defaults against the real receiver values so the
+    // browser alarm behavior is deterministic and remains clearly a local training control.
+    private static Alarm.Priorities? ActiveVitalAlarmPriority (Physiology physiology) {
+        Alarm.Priorities? active = null;
+
+        foreach (Alarm alarm in Alarm.DefaultListingAdult) {
+            int? value = alarm.Parameter switch {
+                Alarm.Parameters.HR => physiology.HR,
+                Alarm.Parameters.RR => physiology.RR,
+                Alarm.Parameters.SPO2 => physiology.SPO2,
+                Alarm.Parameters.ETCO2 => physiology.ETCO2,
+                Alarm.Parameters.NSBP => physiology.NSBP,
+                Alarm.Parameters.NDBP => physiology.NDBP,
+                Alarm.Parameters.NMAP => physiology.NMAP,
+                _ => null,
+            };
+
+            if (value is not null && alarm.ShouldAlarm (value)
+                    && (active is null || alarm.Priority > active))
+                active = alarm.Priority;
+        }
+
+        return active;
     }
 
     private string AudioButtonLabel () => _audioUnavailable
