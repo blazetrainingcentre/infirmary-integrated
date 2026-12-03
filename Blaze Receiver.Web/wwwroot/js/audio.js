@@ -65,13 +65,13 @@ function playSynthTone(freq, durationSec, waveType, volume) {
 // app's PlayAudioTone(ToneSources.SPO2, ...) uses (II.Math.Lerp(110, 330, spo2 / 100)).
 window.playEcgBeep = function playEcgBeep(spo2Percent) {
     const freq = 110 + (330 - 110) * (Math.max(0, Math.min(100, spo2Percent)) / 100);
-    return playSynthTone(freq, 0.09, "sine", 0.09);
+    return playSynthTone(freq, 0.12, "sine", 0.3);
 };
 
 window.playChargeTone = function playChargeTone() {
-    return playSynthTone(440, 0.25, "sawtooth", 0.07);
+    return playSynthTone(440, 0.25, "sawtooth", 0.25);
 };
 
 window.playShockThump = function playShockThump() {
-    return playSynthTone(70, 0.35, "square", 0.15);
+    return playSynthTone(70, 0.35, "square", 0.45);
 };
