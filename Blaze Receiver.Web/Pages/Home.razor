@@ -177,10 +177,7 @@
 
         _trace = new EcgTraceEngine (_mirror.Physiology, _mirror.Timer_Simulation);
         _trace.SetActiveLeads (EcgTraceEngine.MonitorLeads);
-        _trace.Beat += (_, _) => {
-            if (_audioEnabled)
-                _ = JS.InvokeVoidAsync ("playEcgBeep", (double)_mirror.Physiology.SPO2);
-        };
+        _trace.Beat += OnTraceBeat;
         _connected = true;
 
         // The browser paints the latest snapshot on requestAnimationFrame. This timer only
@@ -264,6 +261,8 @@
 
     private void Disconnect () {
         _renderLoop?.Dispose ();
+        if (_trace is not null)
+            _trace.Beat -= OnTraceBeat;
         _trace?.Dispose ();
         _mirror?.Disconnect ();
         _mirror?.Dispose ();
@@ -273,6 +272,8 @@
         _trace = null;
         _mirror = null;
         _connected = false;
+        _audioEnabled = false;
+        _ = JS.InvokeVoidAsync ("disableMonitorAudio");
         _status = "Not connected";
         _receiverView = ReceiverViews.Monitor;
         _frozen = false;
@@ -327,13 +328,46 @@
     private async Task ToggleAudio () {
         if (_audioEnabled) {
             _audioEnabled = false;
+            await JS.InvokeVoidAsync ("disableMonitorAudio");
             return;
         }
 
         _audioEnabled = await JS.InvokeAsync<bool> ("initializeMonitorAudio");
         _audioUnavailable = !_audioEnabled;
-        if (_audioEnabled)
-            await JS.InvokeVoidAsync ("playEcgBeep", 100.0);
+        if (_audioEnabled) {
+            bool played = await JS.InvokeAsync<bool> ("playEcgBeep", 100.0);
+            if (!played) {
+                _audioEnabled = false;
+                _audioUnavailable = true;
+                return;
+            }
+
+            if (_chargeState == ChargeStates.Charging)
+                await JS.InvokeVoidAsync ("playChargingTone");
+            else if (_chargeState == ChargeStates.Charged)
+                await JS.InvokeVoidAsync ("playChargedTone");
+        }
+    }
+
+    private void OnTraceBeat (object? sender, EventArgs e) {
+        if (!_audioEnabled || _mirror is null)
+            return;
+
+        double saturation = _mirror.Physiology.SPO2;
+        _ = InvokeAsync (async () => {
+            try {
+                bool played = await JS.InvokeAsync<bool> ("playEcgBeep", saturation);
+                if (!played) {
+                    _audioEnabled = false;
+                    _audioUnavailable = true;
+                    StateHasChanged ();
+                }
+            } catch (JSException) {
+                _audioEnabled = false;
+                _audioUnavailable = true;
+                StateHasChanged ();
+            }
+        });
     }
 
     private string AudioButtonLabel () => _audioUnavailable

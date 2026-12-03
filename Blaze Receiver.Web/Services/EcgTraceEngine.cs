@@ -145,7 +145,10 @@ namespace BlazeReceiver.Services {
                 _rhythmStripII.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
             }
 
-            Beat?.Invoke (this, EventArgs.Empty);
+            // The web monitor uses the source app's SpO2 tone. Match its mechanical
+            // trigger: pulseless rhythms (including asystole and PEA) stay silent.
+            if (_physiology.CardiacRhythm.HasVentricularPulse)
+                Beat?.Invoke (this, EventArgs.Empty);
 
             _nextBeatAt = DateTime.UtcNow.AddSeconds (System.Math.Max (0.2, _physiology.GetHRInterval));
         }

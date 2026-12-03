@@ -1,119 +1,229 @@
 // audio.js
-// Blaze Receiver (Web) -- Web Audio API tone synthesis, standing in for the desktop
-// app's MediaPlayer-based ECG/alarm tones (II Simulator/Windows/DeviceMonitor.axaml.cs),
-// which rely on LibVLCSharp and WAV assets unavailable under browser-wasm. Muted by
-// default, same as a real monitor/defib powering on, and to sidestep browser autoplay
-// restrictions until the user's own click enables it.
+// Blaze Receiver (Web)
+//
+// II Library/Classes/Audio.cs does not load heartbeat or defibrillator sound files.
+// Audio.ToneGenerator creates 44.1 kHz, mono, 16-bit-equivalent sine-wave PCM in
+// memory. This module creates the same samples in Web Audio buffers and adds the
+// browser-specific lifecycle needed to unlock and reliably resume audio output.
+
+const II_AUDIO_SAMPLE_RATE = 44100;
+const II_AUDIO_AMPLITUDE = 10000 / 32768;
+const II_AUDIO_FADE_SAMPLES = 1000;
 
 let audioCtx = null;
 let masterGain = null;
+let audioEnabled = false;
+let heartbeatSource = null;
+let chargeSource = null;
+let unlockListenersInstalled = false;
+const toneBufferCache = new Map();
 
-// Must be awaited directly from a user click. Calling resume() without awaiting it and
-// then starting an oscillator races the browser's autoplay policy, which was why the
-// previous implementation could report "Audio: On" while remaining completely silent.
-window.initializeMonitorAudio = async function initializeMonitorAudio() {
+function ensureAudioGraph() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass)
+        return false;
+
+    if (!audioCtx || audioCtx.state === "closed") {
+        audioCtx = new AudioContextClass({ latencyHint: "interactive" });
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = audioEnabled ? 1 : 0;
+        masterGain.connect(audioCtx.destination);
+        toneBufferCache.clear();
+    }
+
+    return true;
+}
+
+function removeUnlockListeners() {
+    if (!unlockListenersInstalled)
+        return;
+
+    document.removeEventListener("pointerdown", unlockFromGesture, true);
+    document.removeEventListener("touchend", unlockFromGesture, true);
+    document.removeEventListener("keydown", unlockFromGesture, true);
+    unlockListenersInstalled = false;
+}
+
+async function resumeAudioContext() {
+    if (!ensureAudioGraph())
+        return false;
+
     try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) {
-            console.warn("Web Audio is not supported by this browser.");
-            return false;
-        }
-
-        if (!audioCtx || audioCtx.state === "closed")
-            audioCtx = new AudioContextClass();
-
-        if (!masterGain) {
-            masterGain = audioCtx.createGain();
-            masterGain.gain.value = 1;
-            masterGain.connect(audioCtx.destination);
-        }
-
         if (audioCtx.state === "suspended")
             await audioCtx.resume();
 
-        return audioCtx.state === "running";
-    } catch (error) {
-        console.warn("Unable to start monitor audio.", error);
-        return false;
-    }
-};
-
-function playSynthTone(freq, durationSec, waveType, volume) {
-    try {
-        if (!audioCtx || audioCtx.state !== "running" || !masterGain)
+        if (audioCtx.state !== "running")
             return false;
 
-        const ctx = audioCtx;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = waveType || "sine";
-        osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        gain.gain.setValueAtTime(volume ?? 0.07, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationSec);
-        osc.connect(gain);
-        gain.connect(masterGain);
-        osc.start(ctx.currentTime);
-        osc.stop(ctx.currentTime + durationSec);
+        // WebKit needs a source to start during the gesture, not only resume(). The
+        // one-sample silent buffer makes the unlock deterministic without an audible click.
+        const silentBuffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+        const silentSource = audioCtx.createBufferSource();
+        silentSource.buffer = silentBuffer;
+        silentSource.connect(audioCtx.destination);
+        silentSource.start(0);
+        removeUnlockListeners();
         return true;
     } catch (error) {
-        console.warn("Unable to play monitor tone.", error);
+        console.warn("Unable to resume monitor audio.", error);
         return false;
     }
 }
 
-// ECG "blip" on each R-wave/QRS beat -- matches the desktop app's DeviceMonitor/DeviceDefib
-// PlayAudioTone(ToneSources.SPO2, ...): 150ms sine at II.Math.Lerp(110, 330, spo2 / 100).
-window.playEcgBeep = function playEcgBeep(spo2Percent) {
-    const freq = 110 + (330 - 110) * (Math.max(0, Math.min(100, spo2Percent)) / 100);
-    return playSynthTone(freq, 0.15, "sine", 0.3);
-};
-
-// Continuous tone, same idea as the desktop app's charge/ready drone (DeviceDefib.
-// PlayAudioCharge loops a 440Hz tone while Charging and a 660Hz tone while Charged,
-// instead of a one-shot blip) -- held open via stopChargeTone() rather than a fixed
-// duration, since charge time/energy level can vary.
-let chargeOsc = null;
-
-function stopChargeOscillator() {
-    if (chargeOsc) {
-        try { chargeOsc.stop(); } catch { /* already stopped */ }
-        chargeOsc.disconnect();
-        chargeOsc = null;
-    }
+function unlockFromGesture() {
+    // This listener runs in the browser's native user-gesture call stack, before the
+    // Blazor click handler crosses the asynchronous JS/.NET boundary.
+    void resumeAudioContext();
 }
 
-function startChargeDrone(freq, volume) {
-    stopChargeOscillator();
-    if (!audioCtx || audioCtx.state !== "running" || !masterGain)
+function installUnlockListeners() {
+    if (unlockListenersInstalled)
+        return;
+
+    document.addEventListener("pointerdown", unlockFromGesture, true);
+    document.addEventListener("touchend", unlockFromGesture, true);
+    document.addEventListener("keydown", unlockFromGesture, true);
+    unlockListenersInstalled = true;
+}
+
+function createIIToneBuffer(seconds, frequency) {
+    const key = `${seconds}:${frequency}`;
+    const cached = toneBufferCache.get(key);
+    if (cached)
+        return cached;
+
+    const sampleCount = Math.max(1, Math.floor(II_AUDIO_SAMPLE_RATE * seconds));
+    const buffer = audioCtx.createBuffer(1, sampleCount, II_AUDIO_SAMPLE_RATE);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+        let sample = II_AUDIO_AMPLITUDE * Math.sin((i / II_AUDIO_SAMPLE_RATE) * frequency * 2 * Math.PI);
+        if (i > sampleCount - II_AUDIO_FADE_SAMPLES) {
+            // Exact equivalent of Audio.ToneGenerator(..., fixpop: true).
+            const fade = Math.max(0, (sampleCount - i) / II_AUDIO_FADE_SAMPLES);
+            sample *= fade;
+        }
+        samples[i] = sample;
+    }
+
+    toneBufferCache.set(key, buffer);
+    return buffer;
+}
+
+function stopSource(source) {
+    if (!source)
+        return;
+
+    try { source.stop(); } catch { /* already stopped */ }
+    try { source.disconnect(); } catch { /* already disconnected */ }
+}
+
+async function canPlayAudio() {
+    if (!audioEnabled || !ensureAudioGraph())
         return false;
 
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-    osc.connect(gain);
-    gain.connect(masterGain);
-    osc.start();
-    chargeOsc = osc;
+    if (audioCtx.state !== "running" && !(await resumeAudioContext()))
+        return false;
+
     return true;
 }
 
-window.playChargingTone = function playChargingTone() {
-    return startChargeDrone(440, 0.22);
+async function playIITone(seconds, frequency, sourceType) {
+    if (!(await canPlayAudio()))
+        return false;
+
+    if (sourceType === "heartbeat") {
+        stopSource(heartbeatSource);
+        heartbeatSource = null;
+    } else if (sourceType === "charge") {
+        stopSource(chargeSource);
+        chargeSource = null;
+    }
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = createIIToneBuffer(seconds, frequency);
+    source.connect(masterGain);
+    source.start(audioCtx.currentTime);
+
+    if (sourceType === "heartbeat")
+        heartbeatSource = source;
+    else if (sourceType === "charge")
+        chargeSource = source;
+
+    source.onended = () => {
+        try { source.disconnect(); } catch { /* already disconnected */ }
+        if (heartbeatSource === source)
+            heartbeatSource = null;
+        if (chargeSource === source)
+            chargeSource = null;
+    };
+    return true;
+}
+
+window.initializeMonitorAudio = async function initializeMonitorAudio() {
+    audioEnabled = true;
+    if (!(await resumeAudioContext())) {
+        audioEnabled = false;
+        return false;
+    }
+
+    masterGain.gain.setValueAtTime(1, audioCtx.currentTime);
+    return true;
 };
 
-window.playChargedTone = function playChargedTone() {
-    return startChargeDrone(660, 0.22);
+window.disableMonitorAudio = function disableMonitorAudio() {
+    audioEnabled = false;
+    stopSource(heartbeatSource);
+    stopSource(chargeSource);
+    heartbeatSource = null;
+    chargeSource = null;
+    if (audioCtx && masterGain)
+        masterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+    return true;
+};
+
+// Matches DeviceMonitor.PlayAudioTone(ToneSources.SPO2): 150 ms at
+// II.Math.Lerp(110, 330, SPO2 / 100), triggered only on a mechanical pulse.
+window.playEcgBeep = async function playEcgBeep(spo2Percent) {
+    const saturation = Math.max(0, Math.min(100, Number(spo2Percent) || 0));
+    const frequency = 110 + (330 - 110) * (saturation / 100);
+    return await playIITone(0.15, frequency, "heartbeat");
+};
+
+// Matches DeviceDefib.PlayAudioCharge exactly: 3 s at 440 Hz during Charging,
+// then 30 s at 660 Hz while Charged. State changes stop the prior buffer first.
+window.playChargingTone = async function playChargingTone() {
+    return await playIITone(3, 440, "charge");
+};
+
+window.playChargedTone = async function playChargedTone() {
+    return await playIITone(30, 660, "charge");
 };
 
 window.stopChargeTone = function stopChargeTone() {
-    stopChargeOscillator();
+    stopSource(chargeSource);
+    chargeSource = null;
     return true;
 };
 
-// Not present in the desktop source (Defibrillate()/Cardiovert() trigger no dedicated
-// sound there) -- kept as a web-only embellishment for shock feedback.
-window.playShockThump = function playShockThump() {
-    return playSynthTone(70, 0.35, "square", 0.45);
+// Web-only feedback; the desktop source does not add a separate shock sound.
+window.playShockThump = async function playShockThump() {
+    return await playIITone(0.35, 70, "heartbeat");
 };
+
+window.getMonitorAudioDiagnostics = function getMonitorAudioDiagnostics() {
+    return {
+        supported: Boolean(window.AudioContext || window.webkitAudioContext),
+        enabled: audioEnabled,
+        contextState: audioCtx?.state ?? "not-created",
+        sampleRate: audioCtx?.sampleRate ?? 0,
+        heartbeatActive: Boolean(heartbeatSource),
+        chargeActive: Boolean(chargeSource)
+    };
+};
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && audioEnabled && audioCtx?.state === "suspended")
+        void audioCtx.resume();
+});
+
+installUnlockListeners();
