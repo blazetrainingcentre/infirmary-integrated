@@ -1,0 +1,465 @@
+﻿@page "/"
+@implements IDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Blaze Simulator - Receive</PageTitle>
+
+<div class="hero-banner">
+    <img src="img/blaze-banner.svg" alt="Blaze Simulator" />
+</div>
+
+<div class="card">
+    <h2>Connect</h2>
+    <div class="row">
+        <div class="field"><label>Server</label><input @bind="_serverAddress" placeholder="Mirror server" style="width:220px" /></div>
+        <div class="field"><label>Accession</label><input @bind="_accession" placeholder="e.g. DEMO01" /></div>
+        <div class="field"><label>Access password</label><input @bind="_passwordAccess" type="password" /></div>
+        <div class="field">
+            <label>&nbsp;</label>
+            @if (!_connected) {
+                <button @onclick="Connect" disabled="@_connecting">Connect</button>
+            } else {
+                <button class="danger" @onclick="Disconnect">Disconnect</button>
+            }
+        </div>
+    </div>
+</div>
+
+<p class="status-line">Status: <span class="@StatusCssClass">@_status</span></p>
+
+@if (_connected) {
+    <div class="monitor-screen" id="monitorScreen">
+        <div class="monitor-toolbar">
+            <span class="monitor-toolbar-title">BLAZE MONITOR</span>
+            <div class="monitor-toolbar-actions">
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@(_audioEnabled ? "🔊 Audio: On" : "🔇 Audio: Off")</button>
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button>
+                @if (!_show12Lead) {
+                    <button class="secondary monitor-fullscreen-btn" @onclick="() => _show12Lead = true">🫀 12-Lead ECG</button>
+                }
+                @if (!_showDefib) {
+                    <button class="secondary monitor-fullscreen-btn" @onclick="() => _showDefib = true">⚡ Defib / Pacer</button>
+                }
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleFullscreen">⛶ Full Screen</button>
+            </div>
+        </div>
+        <div class="monitor-body">
+            <div class="monitor-main">
+                <span class="monitor-channel-label">II &middot; 1mV &middot; 25mm/s</span>
+                <canvas id="ecgCanvas" class="trace" width="1000" height="280"></canvas>
+            </div>
+            <div class="monitor-side">
+                <div class="monitor-param hr">
+                    <div class="monitor-param-label">HR <span class="monitor-param-unit">bpm</span></div>
+                    <div class="monitor-param-value">@_mirror!.Physiology.HR</div>
+                </div>
+                <div class="monitor-param spo2">
+                    <div class="monitor-param-label">SpO2 <span class="monitor-param-unit">%</span></div>
+                    <div class="monitor-param-value">@_mirror.Physiology.SPO2</div>
+                </div>
+                <div class="monitor-param nbp">
+                    <div class="monitor-param-label">NBP <span class="monitor-param-unit">mmHg</span></div>
+                    <div class="monitor-param-value">@_mirror.Physiology.NSBP<span class="monitor-param-sub">/@_mirror.Physiology.NDBP</span></div>
+                </div>
+                <div class="monitor-param temp">
+                    <div class="monitor-param-label">TEMP <span class="monitor-param-unit">&deg;C</span></div>
+                    <div class="monitor-param-value">@_mirror.Physiology.T.ToString("0.0")</div>
+                </div>
+                <div class="monitor-param etco2">
+                    <div class="monitor-param-label">EtCO2 <span class="monitor-param-unit">mmHg</span></div>
+                    <div class="monitor-param-value">@_mirror.Physiology.ETCO2</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_showDefib) {
+    <div class="monitor-screen defib-screen" id="defibScreen">
+        <div class="monitor-toolbar">
+            <span class="monitor-toolbar-title">BLAZE DEFIB / PACER <span class="defib-local-note">(local training overlay -- not sent back to the broadcaster)</span></span>
+            <div class="monitor-toolbar-actions">
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleDefibFullscreen">⛶ Full Screen</button>
+                <button class="secondary monitor-fullscreen-btn" @onclick="() => _showDefib = false">✕ Close</button>
+            </div>
+        </div>
+        <div class="monitor-body">
+            <div class="defib-therapy-screen">
+                <div class="defib-therapy-header">
+                    <span class="defib-mode-badge @ModeBadgeClass()">@_mode.ToString().ToUpperInvariant()</span>
+                    <span class="defib-local-note">@StatusLine()</span>
+                </div>
+                <div class="monitor-main">
+                    <canvas id="defibEcgCanvas" class="trace" width="1000" height="200"></canvas>
+                </div>
+                <div class="defib-readout-row">
+                    <div class="defib-readout-tile">
+                        <div class="defib-readout-tile-label">Selected energy</div>
+                        <div class="defib-energy-lcd">@_defibEnergy <span style="font-size:0.9rem">J</span></div>
+                    </div>
+                    <div class="defib-readout-tile">
+                        <div class="defib-readout-tile-label">Charge level</div>
+                        <div class="capacitor-bar-track"><div class="capacitor-bar @CapacitorBarClass()"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="defib-controls-panel">
+                <div class="defib-zone">
+                    <div class="defib-zone-title"><span class="defib-zone-num">1</span> Operating mode</div>
+                    <div class="defib-mode-row">
+                        <button class="@ModeButtonClass(Modes.Defib)" @onclick="() => SetMode(Modes.Defib)">Defib</button>
+                        <button class="@ModeButtonClass(Modes.Sync)" @onclick="() => SetMode(Modes.Sync)">Sync</button>
+                        <button class="@ModeButtonClass(Modes.Pacer)" @onclick="() => SetMode(Modes.Pacer)">Pacer</button>
+                    </div>
+                </div>
+
+                @if (_mode == Modes.Defib || _mode == Modes.Sync) {
+                    <div class="defib-zone zone-defib">
+                        <div class="defib-zone-title"><span class="defib-zone-num">2</span> Defibrillation</div>
+                        <div class="row defib-controls">
+                            <div class="field">
+                                <label>Energy (J)</label>
+                                <div class="stepper">
+                                    <button class="secondary" @onclick="EnergyDecrease">-</button>
+                                    <span class="stepper-value">@_defibEnergy</span>
+                                    <button class="secondary" @onclick="EnergyIncrease">+</button>
+                                </div>
+                            </div>
+                            @if (_mode == Modes.Defib) {
+                                <div class="field">
+                                    <label>&nbsp;</label>
+                                    <button class="secondary" @onclick="Analyze" disabled="@(_analyzeState == AnalyzeStates.Analyzing)">
+                                        @(_analyzeState == AnalyzeStates.Analyzing ? "Analyzing..." : _analyzeState == AnalyzeStates.Analyzed ? "Analyzed" : "Analyze")
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                        <div class="row defib-controls" style="margin-top:0.5rem">
+                            <div class="field" style="flex:1">
+                                <label>&nbsp;</label>
+                                <button class="defib-charge-btn" @onclick="Charge" disabled="@(_chargeState == ChargeStates.Charging)">
+                                    @(_chargeState == ChargeStates.Charging ? "Charging..." : _chargeState == ChargeStates.Charged ? "Charged" : "Charge")
+                                </button>
+                            </div>
+                            <div class="field" style="flex:1">
+                                <label>&nbsp;</label>
+                                <button class="defib-shock-btn" @onclick="Shock" disabled="@(_chargeState != ChargeStates.Charged)">⚡ Shock</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                @if (_mode == Modes.Pacer) {
+                    <div class="defib-zone zone-pacer">
+                        <div class="defib-zone-title"><span class="defib-zone-num">3</span> Transcutaneous pacemaker</div>
+                        <div class="defib-pacer-row">
+                            <div class="field">
+                                <label>Rate (ppm)</label>
+                                <div class="stepper">
+                                    <button class="secondary" @onclick="PacerRateDecrease">-</button>
+                                    <span class="stepper-value">@_pacerRate</span>
+                                    <button class="secondary" @onclick="PacerRateIncrease">+</button>
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label>Energy (mA)</label>
+                                <div class="stepper">
+                                    <button class="secondary" @onclick="PacerEnergyDecrease">-</button>
+                                    <span class="stepper-value">@_pacerEnergy</span>
+                                    <button class="secondary" @onclick="PacerEnergyIncrease">+</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="defib-pacer-actions">
+                            <button class="defib-pacer-start-stop @(_pacingActive ? "danger" : "")" @onclick="TogglePacing">@(_pacingActive ? "Stop pacing" : "Start pacing")</button>
+                            <button class="secondary" @onclick="TogglePacePause" disabled="@(!_pacingActive)">@(_pacingPaused ? "Resume" : "Pause")</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    }
+
+    @if (_show12Lead) {
+    <div class="monitor-screen twelve-lead-screen @(_pinkPaper ? "pink-paper" : "")" id="twelveLeadScreen">
+        <div class="monitor-toolbar">
+            <span class="monitor-toolbar-title">BLAZE 12-LEAD ECG</span>
+            <div class="monitor-toolbar-actions">
+                <button class="secondary monitor-fullscreen-btn" @onclick="() => _pinkPaper = !_pinkPaper">@(_pinkPaper ? "🎨 Grid: Pink Paper" : "🎨 Grid: Dark Scope")</button>
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button>
+                <button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button>
+                <button class="secondary monitor-fullscreen-btn" @onclick="() => _show12Lead = false">✕ Close</button>
+            </div>
+        </div>
+        <div class="twelve-lead-grid">
+            @foreach (Lead.Values lead in EcgTraceEngine.TwelveLeads) {
+                <div class="twelve-lead-tile">
+                    <span class="twelve-lead-tile-label">@LeadLabel(lead)</span>
+                    <canvas id="@LeadCanvasId(lead)" class="trace" width="320" height="110"></canvas>
+                </div>
+            }
+        </div>
+    </div>
+    }
+}
+
+@code {
+    private string _serverAddress = "";
+    private string _accession = "";
+    private string _passwordAccess = "";
+    private string _status = "Not connected";
+    private bool _connected, _connecting;
+    private bool _showDefib;
+    private bool _show12Lead;
+    private bool _audioEnabled;
+    private bool _frozen;
+    private bool _pinkPaper;
+
+    private MirrorClientService? _mirror;
+    private EcgTraceEngine? _trace;
+    private System.Threading.Timer? _renderLoop;
+
+    private string StatusCssClass => _status == "Success" ? "ok" : (_connected ? "" : "err");
+
+    // Same-origin deployments (e.g. Cloudflare Pages Functions) proxy mirror_get.php
+    // from this site's own origin, so that's the sane default -- see Blaze Receiver.Cloudflare.
+    protected override void OnInitialized ()
+        => _serverAddress = Nav.BaseUri;
+
+    private async Task Connect () {
+        _connecting = true;
+        _mirror = new MirrorClientService (JS);
+        _mirror.StatusChanged += (_, s) => InvokeAsync (() => { _status = s; StateHasChanged (); });
+        _mirror.PhysiologyUpdated += (_, _) => InvokeAsync (StateHasChanged);
+
+        Server.ServerResponse resp;
+        try {
+            resp = await _mirror.Connect (_serverAddress, _accession, _passwordAccess);
+        } catch (Exception ex) {
+            _status = ex.Message;
+            _connecting = false;
+            _mirror.Dispose ();
+            _mirror = null;
+            return;
+        }
+
+        _connecting = false;
+
+        if (resp != Server.ServerResponse.Success) {
+            _mirror.Dispose ();
+            _mirror = null;
+            return;
+        }
+
+        _trace = new EcgTraceEngine (_mirror.Physiology, _mirror.Timer_Simulation);
+        _trace.Beat += (_, _) => {
+            if (_audioEnabled)
+                _ = JS.InvokeVoidAsync ("playEcgBeep", (double)_mirror.Physiology.SPO2);
+        };
+        _connected = true;
+
+        // Drives the canvas redraw independently of Mirror poll ticks, for a smooth 20fps sweep
+        _renderLoop = new System.Threading.Timer (async _ => await RenderFrame (), null, 0, 50);
+    }
+
+    private async Task RenderFrame () {
+        // Freeze stops the receiver's own redraw -- same as a real monitor's FREEZE
+        // softkey -- the Mirror poll keeps running underneath so unfreezing jumps
+        // straight to the broadcaster's current state rather than replaying a backlog.
+        if (_trace is null || _frozen)
+            return;
+
+        double [] leadIIPoints = _trace.GetPointsFlat (Lead.Values.ECGII);
+        try {
+            await JS.InvokeVoidAsync ("drawTrace", "ecgCanvas", leadIIPoints, II.Rhythm.Strip.DefaultLength, 1.0, "#00e676");
+            if (_showDefib)
+                await JS.InvokeVoidAsync ("drawTrace", "defibEcgCanvas", leadIIPoints, II.Rhythm.Strip.DefaultLength, 1.0, "#00e676");
+
+            if (_show12Lead) {
+                string leadColor = _pinkPaper ? "#7a1f2b" : "#00e676";
+                foreach (Lead.Values lead in EcgTraceEngine.TwelveLeads)
+                    await JS.InvokeVoidAsync ("drawTrace", LeadCanvasId (lead), _trace.GetPointsFlat (lead), II.Rhythm.Strip.DefaultLength, 1.0, leadColor);
+            }
+        } catch {
+            // Canvas not yet mounted or page disposing; next tick will retry
+        }
+    }
+
+    private void Disconnect () {
+        _renderLoop?.Dispose ();
+        _trace?.Dispose ();
+        _mirror?.Disconnect ();
+        _mirror?.Dispose ();
+        _renderLoop = null;
+        _trace = null;
+        _mirror = null;
+        _connected = false;
+        _status = "Not connected";
+        _showDefib = false;
+        _show12Lead = false;
+        _frozen = false;
+        _mode = Modes.Defib;
+        _chargeState = ChargeStates.Discharged;
+        _analyzeState = AnalyzeStates.Inactive;
+        _pacingActive = false;
+        _pacingPaused = false;
+    }
+
+    private async Task ToggleFullscreen ()
+        => await JS.InvokeVoidAsync ("toggleMonitorFullscreen", "monitorScreen");
+
+    private async Task ToggleDefibFullscreen ()
+        => await JS.InvokeVoidAsync ("toggleMonitorFullscreen", "defibScreen");
+
+    private async Task ToggleTwelveLeadFullscreen ()
+        => await JS.InvokeVoidAsync ("toggleMonitorFullscreen", "twelveLeadScreen");
+
+    private void ToggleFreeze () => _frozen = !_frozen;
+
+    private async Task ToggleAudio () {
+        _audioEnabled = !_audioEnabled;
+        if (_audioEnabled)
+            await JS.InvokeVoidAsync ("playEcgBeep", 100.0);
+    }
+
+    private static string LeadLabel (Lead.Values lead) => lead.ToString ().Replace ("ECG", "");
+
+    private static string LeadCanvasId (Lead.Values lead) => $"lead12-{lead}";
+
+    // --- Defib / Pacer panel -------------------------------------------------------
+    // Local training overlay, modeled on II Simulator's DeviceDefib.axaml.cs (same
+    // Physiology.Defibrillate/Cardiovert/Pacemaker/PacemakerPause calls). It acts on
+    // this receiver's own mirrored Physiology copy -- the Mirror protocol is one-way
+    // (host broadcasts, clients only read), so there is no channel to send a shock or
+    // pacing command back to the broadcaster. The next successful poll will overwrite
+    // this copy with the broadcaster's real values, same tradeoff the original desktop
+    // app makes by disabling Mirror-client mode entirely before a local device is used.
+
+    private enum Modes { Defib, Sync, Pacer }
+    private enum ChargeStates { Discharged, Charging, Charged }
+    private enum AnalyzeStates { Inactive, Analyzing, Analyzed }
+
+    private Modes _mode = Modes.Defib;
+    private ChargeStates _chargeState = ChargeStates.Discharged;
+    private AnalyzeStates _analyzeState = AnalyzeStates.Inactive;
+
+    private int _defibEnergy = 200;
+    private const int DefibEnergyMax = 200;
+    private const int DefibEnergyIncrement = 20;
+
+    private int _pacerRate = 80;
+    private int _pacerEnergy = 0;
+
+    // Pacing is only actually delivered once Start is pressed (and stops again on Stop or on
+    // leaving Pacer mode) -- unlike the desktop source, where merely selecting the Pacer mode
+    // tab with a nonzero rate/energy was itself "active"; this is an explicit enhancement the
+    // user asked for, decoupling mode selection from pacing delivery.
+    private bool _pacingActive, _pacingPaused;
+
+    private string ModeButtonClass (Modes m) => m == _mode ? "" : "secondary";
+
+    private string ModeBadgeClass () => _mode switch {
+        Modes.Sync => "sync",
+        Modes.Pacer => "pacer",
+        _ => "",
+    };
+
+    private string CapacitorBarClass () => _chargeState switch {
+        ChargeStates.Charging => "",
+        ChargeStates.Charged => "charged",
+        _ => "discharged",
+    };
+
+    private string StatusLine () {
+        if (_chargeState == ChargeStates.Charging) return "Charging...";
+        if (_chargeState == ChargeStates.Charged) return "Charged -- ready to shock";
+        if (_analyzeState == AnalyzeStates.Analyzing) return "Analyzing rhythm...";
+        if (_mode == Modes.Pacer && _pacingActive) return _pacingPaused ? "Pacing paused" : $"Pacing @ {_pacerRate} ppm";
+        return "Ready";
+    }
+
+    private void SetMode (Modes mode) {
+        _analyzeState = AnalyzeStates.Inactive;
+        _mode = (mode == _mode && mode == Modes.Sync) ? Modes.Defib : mode;
+
+        if (_mode != Modes.Pacer && _pacingActive) {
+            _pacingActive = false;
+            _pacingPaused = false;
+            _ = UpdatePacemaker ();
+        }
+    }
+
+    private Task UpdatePacemaker ()
+        => _mirror?.Physiology.Pacemaker (_pacingActive && !_pacingPaused, _pacerRate, _pacerEnergy) ?? Task.CompletedTask;
+
+    private void TogglePacing () {
+        _pacingActive = !_pacingActive;
+        _pacingPaused = false;
+        _ = UpdatePacemaker ();
+    }
+
+    private void EnergyDecrease () {
+        _chargeState = ChargeStates.Discharged;
+        _defibEnergy = System.Math.Max (0, _defibEnergy - DefibEnergyIncrement);
+    }
+
+    private void EnergyIncrease () {
+        _chargeState = ChargeStates.Discharged;
+        _defibEnergy = System.Math.Min (DefibEnergyMax, _defibEnergy + DefibEnergyIncrement);
+    }
+
+    private async Task Charge () {
+        _analyzeState = AnalyzeStates.Inactive;
+        _chargeState = ChargeStates.Charging;
+        StateHasChanged ();
+
+        await Task.Delay (3000);
+
+        _chargeState = ChargeStates.Charged;
+        StateHasChanged ();
+    }
+
+    private async Task Shock () {
+        if (_chargeState != ChargeStates.Charged || _mirror is null)
+            return;
+
+        _chargeState = ChargeStates.Discharged;
+
+        if (_mode == Modes.Sync)
+            await _mirror.Physiology.Cardiovert ();
+        else
+            await _mirror.Physiology.Defibrillate ();
+    }
+
+    private async Task Analyze () {
+        if (_mode != Modes.Defib || _analyzeState == AnalyzeStates.Analyzing)
+            return;
+
+        _analyzeState = AnalyzeStates.Analyzing;
+        StateHasChanged ();
+
+        await Task.Delay (3000);
+
+        _analyzeState = AnalyzeStates.Analyzed;
+        StateHasChanged ();
+    }
+
+    private void PacerRateDecrease () { _pacerRate = System.Math.Max (0, _pacerRate - 5); _ = UpdatePacemaker (); }
+    private void PacerRateIncrease () { _pacerRate = System.Math.Min (200, _pacerRate + 5); _ = UpdatePacemaker (); }
+    private void PacerEnergyDecrease () { _pacerEnergy = System.Math.Max (0, _pacerEnergy - 5); _ = UpdatePacemaker (); }
+    private void PacerEnergyIncrease () { _pacerEnergy = System.Math.Min (200, _pacerEnergy + 5); _ = UpdatePacemaker (); }
+
+    // Toggle, unlike the desktop source's single fire-and-forget PacemakerPause() -- the
+    // user explicitly asked for Pause to suspend active pacing and relabel itself "Resume".
+    private void TogglePacePause () {
+        if (!_pacingActive)
+            return;
+
+        _pacingPaused = !_pacingPaused;
+        _ = UpdatePacemaker ();
+    }
+
+    public void Dispose () => Disconnect ();
+}

@@ -1,0 +1,285 @@
+@page "/broadcast"
+@implements IDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Blaze Simulator - Broadcast</PageTitle>
+
+<div class="card">
+    <h2>Broadcast</h2>
+    <div class="row">
+        <div class="field"><label>Server</label><input @bind="_serverAddress" style="width:220px" /></div>
+        <div class="field"><label>Accession</label><input @bind="_accession" placeholder="e.g. DEMO01" /></div>
+        <div class="field"><label>Access password</label><input @bind="_passwordAccess" type="password" /></div>
+        <div class="field"><label>Edit password</label><input @bind="_passwordEdit" type="password" /></div>
+        <div class="field">
+            <label>&nbsp;</label>
+            @if (!_broadcasting) {
+                <button @onclick="Start" disabled="@_starting">Start Broadcast</button>
+            } else {
+                <button class="danger" @onclick="Stop">Stop Broadcast</button>
+            }
+        </div>
+        <div class="field">
+            <label>&nbsp;</label>
+            <button class="secondary" @onclick="UpdateNow" disabled="@(!_broadcasting)">Update Data Now</button>
+        </div>
+        <div class="field">
+            <label>&nbsp;</label>
+            <label class="checkbox-inline"><input type="checkbox" @bind="_autoUpdate" @bind:after="OnAutoUpdateChanged" /> Auto-update</label>
+        </div>
+    </div>
+</div>
+
+<p class="status-line">Status: <span class="@StatusCssClass">@_status</span></p>
+
+<div class="card">
+    <h2>Scenario</h2>
+    <div class="row">
+        <InputFile OnChange="OnFileSelected" />
+        <button class="secondary" @onclick="PreviousStep">◂ Previous Step</button>
+        <button class="secondary" @onclick="NextStep">Next Step ▸</button>
+        <span style="color:var(--blaze-text-muted)">@(_scenarioName is null ? "No scenario loaded -- using manual vitals below" : $"{_scenarioName}: {_stepName}")</span>
+    </div>
+</div>
+
+<details class="panel" open>
+    <summary>Vital Signs</summary>
+    <div class="panel-body">
+        <div class="row">
+            <div class="field"><label>HR</label><input type="number" @bind="_hr" /></div>
+            <div class="field"><label>NSBP</label><input type="number" @bind="_nsbp" /></div>
+            <div class="field"><label>NDBP</label><input type="number" @bind="_ndbp" /></div>
+            <div class="field"><label>SpO2</label><input type="number" @bind="_spo2" /></div>
+            <div class="field"><label>Temp</label><input type="number" step="0.1" @bind="_temp" /></div>
+            <div class="field"><label>Cardiac Rhythm</label>
+                <select @bind="_cardRhythm" @bind:after="OnCardiacRhythmChanged">
+                    @foreach (CardiacRhythms.Values v in Enum.GetValues<CardiacRhythms.Values> ()) { <option value="@v">@v</option> }
+                </select>
+            </div>
+        </div>
+    </div>
+</details>
+
+<details class="panel">
+    <summary>Hemodynamics</summary>
+    <div class="panel-body">
+        <div class="row">
+            <div class="field"><label>CVP</label><input type="number" @bind="_cvp" /></div>
+            <div class="field"><label>ASBP</label><input type="number" @bind="_asbp" /></div>
+            <div class="field"><label>ADBP</label><input type="number" @bind="_adbp" /></div>
+            <div class="field"><label>CO (L/min)</label><input type="number" step="0.1" @bind="_co" /></div>
+            <div class="field"><label>PA Placement</label>
+                <select @bind="_paPlacement">
+                    @foreach (PulmonaryArteryRhythms.Values v in Enum.GetValues<PulmonaryArteryRhythms.Values> ()) { <option value="@v">@v</option> }
+                </select>
+            </div>
+            <div class="field"><label>PA Sys.</label><input type="number" @bind="_psp" /></div>
+            <div class="field"><label>PA Dia.</label><input type="number" @bind="_pdp" /></div>
+            <div class="field"><label>ICP</label><input type="number" @bind="_icp" /></div>
+            <div class="field"><label>IAP</label><input type="number" @bind="_iap" /></div>
+        </div>
+    </div>
+</details>
+
+<details class="panel">
+    <summary>Cardiac Profile</summary>
+    <div class="panel-body">
+        <div class="row">
+            <div class="field"><label>Pacer Thresh.</label><input type="number" @bind="_pacerThreshold" /></div>
+            <div class="field"><label>Cardiac Axis</label>
+                <select @bind="_cardAxis">
+                    @foreach (Cardiac_Axes.Values v in Enum.GetValues<Cardiac_Axes.Values> ()) { <option value="@v">@v</option> }
+                </select>
+            </div>
+            <div class="field"><label>QRS (s)</label><input type="number" step="0.01" @bind="_qrs" /></div>
+            <div class="field"><label>QTc (s)</label><input type="number" step="0.01" @bind="_qtc" /></div>
+            <div class="field"><label>P Amp.</label><input type="number" step="0.1" @bind="_pAmp" /></div>
+            <div class="field"><label>Q Amp.</label><input type="number" step="0.1" @bind="_qAmp" /></div>
+            <div class="field"><label>R Amp.</label><input type="number" step="0.1" @bind="_rAmp" /></div>
+            <div class="field"><label>S Amp.</label><input type="number" step="0.1" @bind="_sAmp" /></div>
+            <div class="field"><label>T Amp.</label><input type="number" step="0.1" @bind="_tAmp" /></div>
+            <div class="field"><label>ST Elev.</label><input type="number" step="0.1" @bind="_stElevation" /></div>
+        </div>
+        <div class="row">
+            <label><input type="checkbox" @bind="_pulsParadoxus" /> Pulsus Paradoxus</label>
+            <label><input type="checkbox" @bind="_pulsAlternans" /> Pulsus Alternans</label>
+            <label><input type="checkbox" @bind="_elecAlternans" /> Electrical Alternans</label>
+        </div>
+        <button class="panel-apply" @onclick="ApplyCardiac">Apply Cardiac</button>
+    </div>
+</details>
+
+<details class="panel">
+    <summary>Respiratory Profile</summary>
+    <div class="panel-body">
+        <div class="row">
+            <div class="field"><label>RR</label><input type="number" @bind="_rr" /></div>
+            <div class="field"><label>Resp. Rhythm</label>
+                <select @bind="_respRhythm">
+                    @foreach (Respiratory_Rhythms.Values v in Enum.GetValues<Respiratory_Rhythms.Values> ()) { <option value="@v">@v</option> }
+                </select>
+            </div>
+            <div class="field"><label>EtCO2</label><input type="number" @bind="_etco2" /></div>
+            <div class="field"><label>I:E Insp.</label><input type="number" step="0.1" @bind="_ieI" /></div>
+            <div class="field"><label>I:E Exp.</label><input type="number" step="0.1" @bind="_ieE" /></div>
+            <label><input type="checkbox" @bind="_mechVent" /> Mech. Ventilated</label>
+        </div>
+        <button class="panel-apply" @onclick="ApplyRespiratory">Apply Respiratory</button>
+    </div>
+</details>
+
+<details class="panel">
+    <summary>Obstetric Profile</summary>
+    <div class="panel-body">
+        <div class="row">
+            <div class="field"><label>FHR</label><input type="number" @bind="_fhr" /></div>
+            <div class="field"><label>FHR Var.</label><input type="number" @bind="_fhrVar" /></div>
+            <div class="field"><label>FHR Rhythm</label>
+                <select @bind="_fhrRhythm">
+                    @foreach (FetalHeart_Rhythms.Values v in Enum.GetValues<FetalHeart_Rhythms.Values> ()) { <option value="@v">@v</option> }
+                </select>
+            </div>
+            <div class="field"><label>UC Freq.</label><input type="number" @bind="_ucFreq" /></div>
+            <div class="field"><label>UC Dur. (s)</label><input type="number" @bind="_ucDuration" /></div>
+            <div class="field"><label>UC Intensity</label><input type="number" @bind="_ucIntensity" /></div>
+            <div class="field"><label>UC Resting</label><input type="number" @bind="_ucResting" /></div>
+        </div>
+        <button class="panel-apply" @onclick="ApplyObstetric">Apply Obstetric</button>
+    </div>
+</details>
+
+@code {
+    private string _serverAddress = "";
+    private string _accession = "";
+    private string _passwordAccess = "";
+    private string _passwordEdit = "";
+    private string _status = "Not broadcasting";
+    private bool _broadcasting, _starting;
+    private bool _autoUpdate = true;
+    private string? _scenarioName, _stepName;
+
+    // Vital Signs
+    private int _hr = 80, _nsbp = 120, _ndbp = 80, _spo2 = 98;
+    private double _temp = 37.0;
+    private CardiacRhythms.Values _cardRhythm = CardiacRhythms.Values.SinusRhythm;
+
+    // Hemodynamics
+    private int _cvp = 6, _asbp = 120, _adbp = 80, _psp = 22, _pdp = 12, _icp = 8, _iap = 1;
+    private double _co = 6.0;
+    private PulmonaryArteryRhythms.Values _paPlacement = PulmonaryArteryRhythms.Values.PulmonaryArtery;
+
+    // Cardiac Profile
+    private int _pacerThreshold = 50;
+    private bool _pulsParadoxus, _pulsAlternans, _elecAlternans;
+    private Cardiac_Axes.Values _cardAxis = Cardiac_Axes.Values.Normal;
+    private double _qrs = 0.08, _qtc = 0.4, _pAmp = 1.0, _qAmp = 1.0, _rAmp = 1.0, _sAmp = 1.0, _tAmp = 1.0, _stElevation = 0.0;
+
+    // Respiratory
+    private int _rr = 14, _etco2 = 38;
+    private double _ieI = 1.0, _ieE = 2.0;
+    private bool _mechVent;
+    private Respiratory_Rhythms.Values _respRhythm = Respiratory_Rhythms.Values.Regular;
+
+    // Obstetric
+    private int _fhr = 140, _fhrVar = 5, _ucFreq = 3, _ucDuration = 60, _ucIntensity = 50, _ucResting = 10;
+    private FetalHeart_Rhythms.Values _fhrRhythm = FetalHeart_Rhythms.Values.Baseline;
+
+    private BroadcasterWebService? _broadcaster;
+
+    private string StatusCssClass => _status == "Success" ? "ok" : (_broadcasting ? "" : "err");
+
+    protected override void OnInitialized () {
+        _serverAddress = Nav.BaseUri;
+        _broadcaster = new BroadcasterWebService (JS);
+        _broadcaster.StatusChanged += (_, s) => InvokeAsync (() => { _status = s; StateHasChanged (); });
+        _broadcaster.StepChanged += (_, _) => InvokeAsync (() => {
+            _scenarioName = _broadcaster.Scenario?.Name ?? "Manual";
+            _stepName = _broadcaster.Scenario?.Current?.Name ?? "";
+            StateHasChanged ();
+        });
+    }
+
+    private async Task Start () {
+        _starting = true;
+        try {
+            Server.ServerResponse resp = await _broadcaster!.StartBroadcast (_serverAddress, _accession, _passwordAccess, _passwordEdit);
+            _broadcasting = resp == Server.ServerResponse.Success;
+        } catch (Exception ex) {
+            _status = ex.Message;
+        }
+        _starting = false;
+    }
+
+    private void Stop () {
+        _broadcaster?.StopBroadcast ();
+        _broadcasting = false;
+    }
+
+    // Applies every panel's current field values (not just the last one someone clicked
+    // Apply on) and posts once -- otherwise a changed-but-unapplied field (e.g. the Cardiac
+    // Rhythm dropdown) silently stays unsent until its own Apply button is clicked.
+    private async Task UpdateNow () {
+        if (_broadcaster is null)
+            return;
+
+        _broadcaster.EnsureScenario ();
+        await ApplyCardiac ();
+        await ApplyRespiratory ();
+        await ApplyObstetric ();
+    }
+
+    private void OnAutoUpdateChanged () {
+        if (_broadcaster is not null)
+            _broadcaster.AutoUpdate = _autoUpdate;
+    }
+
+    // Clamps the currently-typed vitals into the newly-selected rhythm's physiologic range --
+    // same table (CardiacRhythms.Defaults) the desktop app's Physiology.ClampVitals uses, e.g.
+    // Asystole's HRMin=HRMax=0 forces HR to 0 instead of leaving whatever was typed before.
+    private void OnCardiacRhythmChanged () {
+        CardiacRhythms.DefaultVitals d = CardiacRhythms.Defaults (_cardRhythm);
+        _hr = System.Math.Clamp (_hr, d.HRMin, d.HRMax);
+        _spo2 = System.Math.Clamp (_spo2, d.SPO2Min, d.SPO2Max);
+        _etco2 = System.Math.Clamp (_etco2, d.ETCO2Min, d.ETCO2Max);
+        _nsbp = System.Math.Clamp (_nsbp, d.SBPMin, d.SBPMax);
+        _ndbp = System.Math.Clamp (_ndbp, d.DBPMin, d.DBPMax);
+        _asbp = System.Math.Clamp (_asbp, d.SBPMin, d.SBPMax);
+        _adbp = System.Math.Clamp (_adbp, d.DBPMin, d.DBPMax);
+        _psp = System.Math.Clamp (_psp, d.PSPMin, d.PSPMax);
+        _pdp = System.Math.Clamp (_pdp, d.PDPMin, d.PDPMax);
+        _qrs = System.Math.Clamp (_qrs, d.QRSIntervalMin, d.QRSIntervalMax);
+        _qtc = System.Math.Clamp (_qtc, d.QTCIntervalMin, d.QTCIntervalMax);
+    }
+
+    private async Task ApplyCardiac () {
+        _broadcaster!.EnsureScenario ();
+        await _broadcaster.SetCardiacParameters (
+            _hr, _nsbp, _ndbp, _spo2, _temp, _cardRhythm,
+            _cvp, _asbp, _adbp, _co, _paPlacement,
+            _psp, _pdp, _icp, _iap, _pacerThreshold, _pulsParadoxus, _pulsAlternans, _elecAlternans,
+            _cardAxis, _qrs, _qtc,
+            _pAmp, _qAmp, _rAmp, _sAmp, _tAmp, _stElevation);
+    }
+
+    private async Task ApplyRespiratory () {
+        _broadcaster!.EnsureScenario ();
+        await _broadcaster.SetRespiratoryParameters (_rr, _respRhythm, _etco2, _mechVent, _ieI, _ieE);
+    }
+
+    private async Task ApplyObstetric () {
+        _broadcaster!.EnsureScenario ();
+        await _broadcaster.SetObstetricParameters (_fhr, _fhrVar, _fhrRhythm, _ucFreq, _ucDuration, _ucIntensity, _ucResting);
+    }
+
+    private async Task OnFileSelected (InputFileChangeEventArgs e) {
+        using StreamReader reader = new (e.File.OpenReadStream (maxAllowedSize: 2_000_000));
+        string contents = await reader.ReadToEndAsync ();
+        await _broadcaster!.LoadScenario (contents);
+    }
+
+    private Task NextStep () => _broadcaster?.NextStep () ?? Task.CompletedTask;
+    private Task PreviousStep () => _broadcaster?.LastStep () ?? Task.CompletedTask;
+
+    public void Dispose () => _broadcaster?.Dispose ();
+}

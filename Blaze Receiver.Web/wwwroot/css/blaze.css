@@ -1,0 +1,749 @@
+/* blaze.css
+ * Blaze Simulator -- light app theme with Blaze brand accents (navy/gold/red), taken
+ * from the flame/phoenix logo (blaze-icon.svg / blaze-banner.svg). The receiver's
+ * monitor display is the one deliberate exception: it stays a dark/black "device
+ * screen" regardless of this theme, since that's what reads as an actual patient
+ * monitor -- see .monitor-screen below, which hardcodes its own dark palette.
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap");
+
+:root {
+    --blaze-navy: #20314b;
+    --blaze-navy-light: #2c4164;
+    --blaze-navy-dark: #141f33;
+    --blaze-gold: #f99c52;
+    --blaze-gold-light: #fdd18e;
+    --blaze-red: #d32714;
+    --blaze-white: #ffffff;
+
+    /* Light-theme surface tokens */
+    --blaze-bg: #eef1f7;
+    --blaze-surface: #ffffff;
+    --blaze-text: #1c2740;
+    --blaze-text-muted: #5b6b8c;
+    --blaze-border: #dbe1ee;
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--blaze-bg);
+    color: var(--blaze-text);
+    font-family: "Inter", "Segoe UI", Roboto, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+}
+
+body {
+    background:
+        radial-gradient(1200px 600px at 15% -10%, rgba(249, 156, 82, 0.10), transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, rgba(211, 39, 20, 0.06), transparent 55%),
+        var(--blaze-bg);
+    background-attachment: fixed;
+}
+
+::selection { background: var(--blaze-gold); color: var(--blaze-navy-dark); }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: var(--blaze-bg); }
+::-webkit-scrollbar-thumb { background: #c2cbdd; border-radius: 6px; border: 2px solid var(--blaze-bg); }
+::-webkit-scrollbar-thumb:hover { background: var(--blaze-gold); }
+
+.app-shell { min-height: 100vh; }
+
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem 1.5rem;
+    background: var(--blaze-surface);
+    border-bottom: 2px solid var(--blaze-gold);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(32, 49, 75, 0.08);
+}
+
+.app-header .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.app-header .brand .brand-logo {
+    height: 36px;
+    width: 36px;
+    display: block;
+    filter: drop-shadow(0 2px 6px rgba(211, 39, 20, 0.25));
+    transition: transform 0.4s var(--ease), filter 0.3s ease;
+}
+
+.app-header .brand:hover .brand-logo {
+    transform: scale(1.08) rotate(-4deg);
+}
+
+.app-header .brand .brand-name {
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--blaze-navy);
+}
+
+.app-header .brand .brand-mode {
+    font-size: 0.95rem;
+    color: var(--blaze-text-muted);
+    font-weight: 600;
+}
+
+.app-nav { display: flex; gap: 0.4rem; }
+
+.app-nav a {
+    position: relative;
+    padding: 0.45rem 1rem;
+    border-radius: 6px;
+    color: var(--blaze-text-muted);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
+    transition: background 0.25s var(--ease), color 0.25s var(--ease), transform 0.2s var(--ease);
+}
+
+.app-nav a:hover { background: var(--blaze-bg); color: var(--blaze-navy); transform: translateY(-1px); }
+.app-nav a:active { transform: translateY(0); }
+.app-nav a.active {
+    background: linear-gradient(135deg, var(--blaze-gold-light), var(--blaze-gold));
+    color: var(--blaze-navy-dark);
+    box-shadow: 0 2px 10px rgba(249, 156, 82, 0.35);
+}
+
+.app-body { padding: 1.25rem 1.5rem 2rem; max-width: 1100px; margin: 0 auto; }
+
+.hero-banner {
+    text-align: center;
+    margin-bottom: 1.25rem;
+    animation: float-in 0.7s var(--ease) both;
+}
+
+.hero-banner img {
+    max-width: 100%;
+    height: auto;
+    max-height: 110px;
+    filter: drop-shadow(0 6px 18px rgba(32, 49, 75, 0.12));
+    animation: hover-float 6s ease-in-out infinite;
+}
+
+@keyframes float-in {
+    from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes hover-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+}
+
+.card {
+    background: var(--blaze-surface);
+    border: 1px solid var(--blaze-border);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 4px 16px rgba(32, 49, 75, 0.06);
+    transition: border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
+    animation: rise-in 0.45s var(--ease) both;
+}
+
+.card:hover {
+    border-color: var(--blaze-gold);
+    box-shadow: 0 8px 22px rgba(32, 49, 75, 0.1), 0 0 0 1px rgba(249, 156, 82, 0.12);
+}
+
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    color: var(--blaze-navy);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+
+.field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 90px; }
+.field label { font-size: 0.72rem; color: var(--blaze-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+input, select {
+    background: var(--blaze-surface);
+    border: 1px solid var(--blaze-border);
+    color: var(--blaze-text);
+    border-radius: 6px;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.9rem;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+input:hover, select:hover { border-color: var(--blaze-text-muted); }
+
+input:focus, select:focus {
+    outline: none;
+    border-color: var(--blaze-gold);
+    box-shadow: 0 0 0 3px rgba(249, 156, 82, 0.2);
+}
+
+input[type="number"] { width: 85px; }
+input[type="checkbox"] { width: auto; accent-color: var(--blaze-gold); cursor: pointer; }
+
+.checkbox-inline { display: flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; font-weight: 600; white-space: nowrap; padding: 0.45rem 0; cursor: pointer; color: var(--blaze-text); }
+
+button {
+    background: linear-gradient(135deg, var(--blaze-gold-light), var(--blaze-gold));
+    color: var(--blaze-navy-dark);
+    border: none;
+    border-radius: 7px;
+    padding: 0.55rem 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 0.88rem;
+    box-shadow: 0 3px 10px rgba(249, 156, 82, 0.3);
+    transition: filter 0.15s ease, transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+button:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(249, 156, 82, 0.4); }
+button:active:not(:disabled) { transform: translateY(0) scale(0.98); box-shadow: 0 2px 6px rgba(249, 156, 82, 0.35); }
+button:disabled { opacity: 0.45; cursor: default; filter: grayscale(0.3); }
+
+button.secondary {
+    background: var(--blaze-surface);
+    color: var(--blaze-navy);
+    border: 1px solid var(--blaze-border);
+    box-shadow: none;
+}
+button.secondary:hover:not(:disabled) { background: var(--blaze-bg); border-color: var(--blaze-navy-light); box-shadow: 0 4px 12px rgba(32, 49, 75, 0.1); }
+
+button.danger {
+    background: linear-gradient(135deg, #e8503f, var(--blaze-red));
+    color: var(--blaze-white);
+    box-shadow: 0 3px 10px rgba(211, 39, 20, 0.3);
+}
+button.danger:hover:not(:disabled) { box-shadow: 0 6px 16px rgba(211, 39, 20, 0.4); }
+
+.status-line { margin: 0.5rem 0 1rem; font-size: 0.9rem; color: var(--blaze-text-muted); display: flex; align-items: center; gap: 0.4rem; }
+
+.status-line .ok, .status-line .err { font-weight: 700; display: inline-flex; align-items: center; gap: 0.45rem; }
+.status-line .ok { color: #1f9d55; }
+.status-line .err { color: var(--blaze-red); }
+
+.status-line .ok::before, .status-line .err::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse-dot 1.6s ease-out infinite;
+}
+
+@keyframes pulse-dot {
+    0% { box-shadow: 0 0 0 0 rgba(31, 157, 85, 0.5); }
+    70% { box-shadow: 0 0 0 7px rgba(31, 157, 85, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(31, 157, 85, 0); }
+}
+.status-line .err::before { animation-name: pulse-dot-err; }
+@keyframes pulse-dot-err {
+    0% { box-shadow: 0 0 0 0 rgba(211, 39, 20, 0.5); }
+    70% { box-shadow: 0 0 0 7px rgba(211, 39, 20, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(211, 39, 20, 0); }
+}
+
+.vitals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+
+.tile {
+    background: var(--blaze-surface);
+    border: 1px solid var(--blaze-border);
+    border-radius: 12px;
+    padding: 0.7rem 0.5rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.25s var(--ease), border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+
+.tile::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: currentColor; opacity: 0.7; }
+.tile:hover { transform: translateY(-3px); border-color: currentColor; box-shadow: 0 10px 22px rgba(32, 49, 75, 0.12); }
+
+.tile .tile-label { font-size: 0.72rem; color: var(--blaze-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.tile .tile-value { font-size: 1.9rem; font-weight: 700; font-family: "JetBrains Mono", "Consolas", monospace; }
+.tile.hr { color: #1f9d55; } .tile.hr .tile-value { color: #1f9d55; }
+.tile.spo2 { color: #0f8fc2; } .tile.spo2 .tile-value { color: #0f8fc2; }
+.tile.bp { color: #b9791f; } .tile.bp .tile-value { color: #b9791f; }
+.tile.temp { color: var(--blaze-red); } .tile.temp .tile-value { color: var(--blaze-red); }
+.tile.etco2 { color: #9a8a12; } .tile.etco2 .tile-value { color: #9a8a12; }
+
+details.panel {
+    border: 1px solid var(--blaze-border);
+    border-radius: 10px;
+    margin-bottom: 0.6rem;
+    background: var(--blaze-surface);
+    overflow: hidden;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+details.panel:hover { border-color: var(--blaze-text-muted); }
+details.panel[open] { border-color: var(--blaze-gold); box-shadow: 0 4px 16px rgba(32, 49, 75, 0.1); }
+
+details.panel > summary {
+    cursor: pointer;
+    padding: 0.6rem 0.9rem;
+    font-weight: 700;
+    color: var(--blaze-navy);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    user-select: none;
+    transition: background 0.2s var(--ease);
+}
+
+details.panel > summary:hover { background: rgba(249, 156, 82, 0.08); }
+details.panel > summary::-webkit-details-marker { display: none; }
+details.panel > summary::before { content: "▸"; display: inline-block; transition: transform 0.2s var(--ease); color: var(--blaze-gold); }
+details.panel[open] > summary::before { transform: rotate(90deg); }
+
+details.panel .panel-body { padding: 0.9rem; border-top: 1px solid var(--blaze-border); display: flex; flex-direction: column; gap: 0.6rem; }
+
+@supports (interpolate-size: allow-keywords) {
+    details.panel::details-content {
+        opacity: 0;
+        block-size: 0;
+        overflow: clip;
+        transition: content-visibility 0.25s allow-discrete, opacity 0.25s var(--ease), block-size 0.25s var(--ease);
+    }
+    details.panel[open]::details-content { opacity: 1; block-size: auto; }
+}
+
+.panel-apply { align-self: flex-start; margin-top: 0.3rem; }
+
+/* ===================== Receiver: patient monitor display =====================
+   Deliberately NOT themed by the light palette above -- modeled on a real bedside
+   multiparameter monitor's dark chassis + phosphor oscilloscope grid, so this block
+   hardcodes its own colors regardless of --blaze-bg/--blaze-surface. */
+
+.monitor-screen {
+    background: #121722;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid #2a3548;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    margin-bottom: 1rem;
+    color: #e6ecf7;
+}
+
+.monitor-screen:fullscreen {
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.monitor-screen:fullscreen .monitor-body { flex: 1; }
+
+.monitor-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.9rem;
+    background: #0d121b;
+    border-bottom: 1px solid #000;
+}
+
+.monitor-toolbar-title {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    color: #8c9bb8;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.monitor-toolbar-title::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #39ff6a;
+    box-shadow: 0 0 6px #39ff6a;
+}
+
+.monitor-fullscreen-btn { padding: 0.35rem 0.8rem; font-size: 0.78rem; }
+
+.monitor-body { display: flex; gap: 0; min-height: 280px; }
+
+.monitor-main {
+    flex: 1;
+    padding: 0.5rem;
+    display: flex;
+    position: relative;
+    background-color: #05070a;
+    background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.25) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+.monitor-channel-label {
+    position: absolute;
+    top: 0.65rem;
+    left: 0.65rem;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(5, 7, 10, 0.85);
+    border: 1px solid rgba(0, 230, 118, 0.3);
+    border-radius: 4px;
+    padding: 0.15rem 0.5rem;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.68rem;
+    color: #00e676;
+    pointer-events: none;
+}
+
+canvas.trace {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 260px;
+    background: transparent;
+    border-radius: 6px;
+}
+
+.monitor-side {
+    width: 210px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.5rem;
+    background: #0a0e16;
+    border-left: 1px solid #1c2534;
+}
+
+.monitor-param {
+    flex: 1;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    background: #0d121c;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.monitor-param-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    opacity: 0.9;
+}
+
+.monitor-param-unit { font-weight: 500; opacity: 0.7; margin-left: 0.2rem; }
+
+.monitor-param-value {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    transition: opacity 0.15s ease;
+}
+
+.monitor-param-sub { font-size: 1.15rem; opacity: 0.85; }
+
+.monitor-param.hr { color: #00e676; }
+.monitor-param.spo2 { color: #00e5ff; }
+.monitor-param.nbp { color: #ff5252; }
+.monitor-param.temp { color: #c084fc; }
+.monitor-param.etco2 { color: #ffea00; }
+
+@media (max-width: 720px) {
+    .monitor-body { flex-direction: column; }
+    .monitor-side { width: 100%; flex-direction: row; flex-wrap: wrap; border-left: none; border-top: 1px solid #1c2534; }
+    .monitor-param { min-width: 45%; }
+}
+
+/* ===================== Defib / Pacer panel =====================
+   Modeled on a real biphasic defibrillator's brushed-metal chassis: a compact
+   therapy screen on top (rhythm strip + mode/energy/charge readouts), then
+   numbered hardware "zones" below (mode select, defib workflow, pacer). */
+
+.defib-local-note { font-size: 0.68rem; text-transform: none; letter-spacing: 0; opacity: 0.7; font-weight: 500; }
+
+.defib-screen {
+    background: linear-gradient(145deg, #1b222e 0%, #121720 55%, #0e1219 100%);
+    border-color: #323e52;
+}
+
+.defib-screen .monitor-toolbar-title::before { background: #f99c52; box-shadow: 0 0 6px #f99c52; }
+
+/* Always stacked (canvas strip above, controls below) rather than side-by-side like the
+   main monitor -- side-by-side broke in fullscreen on narrower screens, where the canvas's
+   flex-shrink:0 claimed its full 1000px intrinsic width and pushed the controls off-screen. */
+.defib-screen .monitor-body { flex-direction: column; background: transparent; }
+
+.defib-therapy-screen {
+    margin: 0.75rem 0.75rem 0;
+    background: #05070a;
+    border: 2px solid #263144;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.defib-therapy-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.4rem 0.7rem;
+    background: #111723;
+    border-bottom: 1px solid #1f293b;
+    font-size: 0.7rem;
+}
+
+.defib-mode-badge {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 4px;
+    font-weight: 800;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    color: #fff;
+    background: #059669;
+}
+.defib-mode-badge.sync { background: #f59e0b; color: #1c1206; }
+.defib-mode-badge.pacer { background: #0d9488; }
+
+.defib-mode-row button { background: #1a2230; color: #cbd5e1; border: 1px solid #2f3d54; }
+.defib-mode-row button:not(.secondary) { background: #059669; color: #fff; border-color: #059669; }
+
+.defib-screen .monitor-main { flex: 0 0 auto; padding: 0.5rem; min-height: 0; }
+.defib-screen canvas.trace { min-height: 140px; }
+
+.defib-readout-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 0.6rem;
+    padding: 0.6rem 0.7rem 0.8rem;
+    background: #090d14;
+}
+
+.defib-readout-tile {
+    background: #101622;
+    border: 1px solid #243044;
+    border-radius: 8px;
+    padding: 0.45rem 0.6rem;
+}
+
+.defib-readout-tile-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    color: #8c9bb8;
+    text-transform: uppercase;
+}
+
+.defib-energy-lcd {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: #f99c52;
+    line-height: 1.2;
+}
+
+.capacitor-bar-track {
+    width: 100%;
+    height: 8px;
+    background: #05070a;
+    border: 1px solid #28354a;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 0.3rem;
+}
+
+.capacitor-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #f5c344, #e2401c);
+    transition: width 3s linear;
+}
+
+.capacitor-bar.charged { width: 100%; transition: none; }
+.capacitor-bar.discharged { width: 0%; transition: none; }
+
+.defib-controls-panel { flex: 0 0 auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.6rem; }
+
+.defib-zone {
+    background: #111620;
+    border: 1px solid #283447;
+    border-radius: 10px;
+    padding: 0.6rem 0.7rem;
+}
+
+.defib-zone.zone-defib { border-color: rgba(249, 156, 82, 0.35); }
+.defib-zone.zone-pacer { border-color: rgba(57, 224, 210, 0.3); }
+
+.defib-zone-title {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8c9bb8;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+
+.defib-zone-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #f99c52;
+    color: #2b1c0c;
+    font-size: 0.62rem;
+    font-weight: 800;
+}
+
+.defib-mode-row { display: flex; gap: 0.5rem; }
+.defib-mode-row button { flex: 1; min-width: 0; font-weight: 800; letter-spacing: 0.04em; }
+
+.defib-screen .field label { color: #8c9bb8; }
+
+.stepper { display: flex; align-items: center; gap: 0.5rem; }
+.stepper button { padding: 0.35rem 0.8rem; min-width: 36px; }
+.stepper-value {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 1.1rem;
+    font-weight: 700;
+    min-width: 46px;
+    text-align: center;
+    color: var(--blaze-navy);
+}
+.defib-screen .stepper-value { color: #e6ecf7; }
+
+.defib-charge-btn, .defib-shock-btn {
+    width: 100%;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 0.7rem 0.5rem;
+}
+
+.defib-charge-btn {
+    background: linear-gradient(180deg, #fde68a, #f99c52);
+    color: #2b1c0c;
+    border: 2px solid #fdd18e;
+}
+
+.defib-shock-btn {
+    background: #291518;
+    border: 2px solid #4d2229;
+    color: rgba(226, 64, 28, 0.4);
+}
+
+.defib-shock-btn:not(:disabled) {
+    background: linear-gradient(180deg, #ff3d00, #d50000);
+    border-color: #ffab91;
+    color: #fff;
+    animation: shockReadyGlow 0.65s infinite ease-in-out;
+}
+
+@keyframes shockReadyGlow {
+    0%, 100% { box-shadow: 0 0 26px rgba(255, 61, 0, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.35); }
+    50% { box-shadow: 0 0 6px rgba(255, 61, 0, 0.25); }
+}
+
+.defib-pacer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem; }
+
+.defib-pacer-start-stop { flex: 2; }
+.defib-pacer-actions { display: flex; gap: 0.5rem; }
+
+.monitor-toolbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+/* ===================== 12-Lead ECG panel =====================
+   Modeled on a diagnostic 12-lead cart's dark chassis -- a distinct blue accent so it
+   reads as a third device, separate from the monitor's green and the defib's amber. */
+
+.twelve-lead-screen {
+    background: linear-gradient(155deg, #1b2230 0%, #111621 55%, #0c1018 100%);
+    border-color: #2d384d;
+}
+
+.twelve-lead-screen .monitor-toolbar-title::before { background: #0ea5e9; box-shadow: 0 0 6px #0ea5e9; }
+
+.twelve-lead-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background: #070a0f;
+}
+
+@media (max-width: 900px) {
+    .twelve-lead-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.twelve-lead-tile {
+    position: relative;
+    background-color: #05070a;
+    background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.3) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.3) 1px, transparent 1px);
+    background-size: 12px 12px;
+    border: 1px solid #1d273b;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.twelve-lead-tile-label {
+    position: absolute;
+    top: 0.3rem;
+    left: 0.4rem;
+    z-index: 2;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #0ea5e9;
+    background: rgba(5, 7, 10, 0.85);
+    padding: 0.05rem 0.35rem;
+    border-radius: 3px;
+}
+
+.twelve-lead-tile canvas.trace { min-height: 110px; }
+
+/* Pink ECG paper theme -- classic thermal-print look instead of the dark phosphor scope */
+.twelve-lead-screen.pink-paper .twelve-lead-grid { background: #f4dfe3; }
+
+.twelve-lead-screen.pink-paper .twelve-lead-tile {
+    background-color: #fbeef0;
+    background-image:
+        linear-gradient(to right, rgba(214, 110, 130, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(214, 110, 130, 0.35) 1px, transparent 1px);
+    border-color: #e3b8c2;
+}
+
+.twelve-lead-screen.pink-paper .twelve-lead-tile-label {
+    color: #7a1f2b;
+    background: rgba(251, 238, 240, 0.9);
+}

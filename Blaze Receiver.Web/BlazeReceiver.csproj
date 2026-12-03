@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <RootNamespace>BlazeReceiver</RootNamespace>
+    <Copyright>© 2017-2026, Ibi Keller</Copyright>
+    <Authors>Ibi Keller</Authors>
+    <Company>Infirmary Integrated</Company>
+    <Description>Web companion app: connects to the Mirror server and displays a broadcasted scenario's live vital signs/waveforms.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Import Project="..\II Library\II Library.projitems" Label="Shared" />
+
+</Project>
