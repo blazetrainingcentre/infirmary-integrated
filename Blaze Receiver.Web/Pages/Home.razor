@@ -5,34 +5,55 @@
 
 <PageTitle>Blaze Simulator - Receive</PageTitle>
 
-<div class="hero-banner">
-    <img src="img/blaze-banner.svg" alt="Blaze Simulator" />
-</div>
-
-<div class="card">
-    <h2>Connect</h2>
-    <div class="row">
-        <div class="field"><label>Server</label><input @bind="_serverAddress" placeholder="Mirror server" style="width:220px" /></div>
-        <div class="field"><label>Accession</label><input @bind="_accession" placeholder="e.g. DEMO01" /></div>
-        <div class="field"><label>Access password</label><input @bind="_passwordAccess" type="password" /></div>
-        <div class="field">
-            <label>&nbsp;</label>
-            @if (!_connected) {
-                <button @onclick="Connect" disabled="@_connecting">Connect</button>
-            } else {
-                <button class="danger" @onclick="Disconnect">Disconnect</button>
-            }
+@if (!_connected) {
+    <section class="simulator-landing" aria-labelledby="simulator-title">
+        <div class="simulator-intro">
+            <span class="eyebrow">Blaze Training Centre</span>
+            <h1 id="simulator-title">Clinical Simulation Console</h1>
+            <p>Connect to a live training session and practise patient monitoring, defibrillation, pacing and 12-lead ECG interpretation.</p>
+            <div class="training-notice"><span aria-hidden="true">ⓘ</span><span>For education and simulation only. Not for clinical diagnosis or patient care.</span></div>
         </div>
-    </div>
-</div>
 
-<p class="status-line">Status: <span class="@StatusCssClass">@_status</span></p>
+        <div class="card connection-card">
+            <div class="connection-card-heading">
+                <div><span class="step-label">Session access</span><h2>Join a simulation</h2></div>
+                <span class="secure-note"><span aria-hidden="true">●</span> Secure session</span>
+            </div>
+            <form class="connection-form" @onsubmit="Connect" @onsubmit:preventDefault>
+                <div class="field session-code-field">
+                    <label for="accession">Session code</label>
+                    <input id="accession" @bind="_accession" @bind:event="oninput" placeholder="e.g. DEMO01" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                </div>
+                <button class="connect-button" type="submit" disabled="@(!CanConnect)">@(_connecting ? "Connecting…" : "Connect to session")</button>
+            </form>
+            <details class="advanced-settings">
+                <summary>Advanced server settings</summary>
+                <div class="field"><label for="server-address">Mirror server</label><input id="server-address" @bind="_serverAddress" type="url" inputmode="url" autocomplete="url" /></div>
+            </details>
+            <div class="connection-status @StatusCssClass" role="status" aria-live="polite">
+                <span class="status-dot" aria-hidden="true"></span><span>@ConnectionStatusText</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="simulator-capabilities" aria-label="Simulator capabilities">
+        <article><span class="capability-index">01</span><div><h2>Live monitor</h2><p>View ECG, SpO₂, capnography, arterial pressure and vital signs.</p></div></article>
+        <article><span class="capability-index">02</span><div><h2>Defib &amp; pacing</h2><p>Practise energy selection, synchronized cardioversion and pacing controls.</p></div></article>
+        <article><span class="capability-index">03</span><div><h2>12-lead ECG</h2><p>Review a synchronized diagnostic display with a continuous rhythm strip.</p></div></article>
+    </section>
+} else {
+    <section class="session-bar" aria-label="Connected simulation session">
+        <div class="session-identity"><span class="live-dot"></span><div><span class="step-label">Live session</span><strong>@_accession</strong></div></div>
+        <div class="session-status"><span>Connected</span><span>Receiving live patient data</span></div>
+        <button class="secondary" @onclick="Disconnect">Disconnect</button>
+    </section>
+}
 
 @if (_connected) {
     <nav class="receiver-view-switcher" aria-label="Receiver display">
-        <button class="@ViewButtonClass(ReceiverViews.Monitor)" @onclick="() => SetReceiverView(ReceiverViews.Monitor)"><span class="view-switcher-index">1</span><span>Monitor</span></button>
-        <button class="@ViewButtonClass(ReceiverViews.Defib)" @onclick="() => SetReceiverView(ReceiverViews.Defib)"><span class="view-switcher-index">2</span><span>Defib / Pacer</span></button>
-        <button class="@ViewButtonClass(ReceiverViews.TwelveLead)" @onclick="() => SetReceiverView(ReceiverViews.TwelveLead)"><span class="view-switcher-index">3</span><span>12-Lead ECG</span></button>
+        <button class="@ViewButtonClass(ReceiverViews.Monitor)" aria-pressed="@(_receiverView == ReceiverViews.Monitor)" @onclick="() => SetReceiverView(ReceiverViews.Monitor)"><span class="view-switcher-index">1</span><span>Monitor</span></button>
+        <button class="@ViewButtonClass(ReceiverViews.Defib)" aria-pressed="@(_receiverView == ReceiverViews.Defib)" @onclick="() => SetReceiverView(ReceiverViews.Defib)"><span class="view-switcher-index">2</span><span>Defib / Pacer</span></button>
+        <button class="@ViewButtonClass(ReceiverViews.TwelveLead)" aria-pressed="@(_receiverView == ReceiverViews.TwelveLead)" @onclick="() => SetReceiverView(ReceiverViews.TwelveLead)"><span class="view-switcher-index">3</span><span>12-Lead ECG</span></button>
     </nav>
 
     @if (_receiverView == ReceiverViews.Monitor) {
@@ -41,8 +62,8 @@
                 <div class="device-identity"><span class="monitor-toolbar-title">BLAZE MONITOR</span><span class="device-subtitle">Multiparameter patient monitor</span></div>
                 <div class="monitor-live-banner"><span class="live-dot"></span> LIVE MIRROR · @_accession</div>
                 <div class="monitor-toolbar-actions">
-                    <button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button>
-                    <button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button>
+                    <button class="secondary monitor-fullscreen-btn" aria-pressed="@_audioEnabled" @onclick="ToggleAudio">@AudioButtonLabel()</button>
+                    <button class="secondary monitor-fullscreen-btn" aria-pressed="@_frozen" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume traces" : "⏸ Freeze traces")</button>
                     <button class="secondary monitor-fullscreen-btn" @onclick="ToggleFullscreen">⛶ Full Screen</button>
                 </div>
             </div>
@@ -70,7 +91,7 @@
             <div class="monitor-toolbar">
                 <div class="device-identity"><span class="monitor-toolbar-title">BLAZE DEFIB-PRO <span class="device-model">X8</span></span><span class="device-subtitle">Biphasic defibrillator / external pacemaker</span></div>
                 <span class="training-badge">LOCAL TRAINING · NOT SENT TO BROADCASTER</span>
-                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleDefibFullscreen">⛶ Full Screen</button></div>
+                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" aria-pressed="@_audioEnabled" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" aria-pressed="@_frozen" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume traces" : "⏸ Freeze traces")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleDefibFullscreen">⛶ Full Screen</button></div>
             </div>
             <div class="monitor-body defib-workstation-body">
                 <div class="defib-therapy-screen">
@@ -82,7 +103,7 @@
                     </div>
                 </div>
                 <div class="defib-controls-panel">
-                    <div class="defib-zone"><div class="defib-zone-title"><span class="defib-zone-num">1</span> Operating mode selector</div><div class="defib-mode-row"><button class="@ModeButtonClass(Modes.Defib)" @onclick="() => SetMode(Modes.Defib)">Defib</button><button class="@ModeButtonClass(Modes.Sync)" @onclick="() => SetMode(Modes.Sync)">Sync</button><button class="@ModeButtonClass(Modes.Pacer)" @onclick="() => SetMode(Modes.Pacer)">Pacer</button></div></div>
+                    <div class="defib-zone"><div class="defib-zone-title"><span class="defib-zone-num">1</span> Operating mode selector</div><div class="defib-mode-row"><button class="@ModeButtonClass(Modes.Defib)" aria-pressed="@(_mode == Modes.Defib)" @onclick="() => SetMode(Modes.Defib)">Defib</button><button class="@ModeButtonClass(Modes.Sync)" aria-pressed="@(_mode == Modes.Sync)" @onclick="() => SetMode(Modes.Sync)">Sync</button><button class="@ModeButtonClass(Modes.Pacer)" aria-pressed="@(_mode == Modes.Pacer)" @onclick="() => SetMode(Modes.Pacer)">Pacer</button></div></div>
                     @if (_mode == Modes.Defib || _mode == Modes.Sync) {
                         <div class="defib-zone zone-defib">
                             <div class="defib-zone-title"><span class="defib-zone-num">2</span> Biphasic defibrillation · 1 → 2 → 3</div>
@@ -112,7 +133,7 @@
             <div class="monitor-toolbar">
                 <div class="device-identity"><span class="monitor-toolbar-title">BLAZE CARDIO-PRO <span class="device-model">12X</span></span><span class="device-subtitle">Live diagnostic 12-lead ECG</span></div>
                 <div class="twelve-patient-strip"><strong>LIVE MIRROR</strong><span>BP @_mirror!.Physiology.NSBP/@_mirror.Physiology.NDBP</span><span>VENT RATE @_mirror.Physiology.HR bpm</span><span>QRS @Milliseconds(_mirror.Physiology.QRSInterval) ms</span><span>QTc @Milliseconds(_mirror.Physiology.QTcInterval) ms</span></div>
-                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" @onclick="TogglePinkPaper">@(_pinkPaper ? "🎨 Pink Paper" : "🎨 Dark Scope")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume" : "⏸ Pause")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button></div>
+                <div class="monitor-toolbar-actions"><button class="secondary monitor-fullscreen-btn" aria-pressed="@_pinkPaper" @onclick="TogglePinkPaper">@(_pinkPaper ? "🎨 Pink Paper" : "🎨 Dark Scope")</button><button class="secondary monitor-fullscreen-btn" aria-pressed="@_audioEnabled" @onclick="ToggleAudio">@AudioButtonLabel()</button><button class="secondary monitor-fullscreen-btn" aria-pressed="@_frozen" @onclick="ToggleFreeze">@(_frozen ? "▶ Resume traces" : "⏸ Freeze traces")</button><button class="secondary monitor-fullscreen-btn" @onclick="ToggleTwelveLeadFullscreen">⛶ Full Screen</button></div>
             </div>
             <div class="twelve-lead-body">
                 <div class="twelve-lead-stage">
@@ -137,13 +158,29 @@
     private bool _audioUnavailable;
     private bool _frozen;
     private bool _pinkPaper;
+    private bool _pageVisible = true;
+    private DateTime _nextVisibilityCheck = DateTime.MinValue;
 
     private MirrorClientService? _mirror;
     private EcgTraceEngine? _trace;
     private System.Threading.Timer? _renderLoop;
     private int _renderInProgress;
 
-    private string StatusCssClass => _status == "Success" ? "ok" : (_connected ? "" : "err");
+    private static readonly string [] MonitorCanvasIds = { "ecgCanvas", "plethCanvas", "co2Canvas", "artCanvas" };
+    private static readonly double [] MonitorStripLengths = { II.Rhythm.Strip.DefaultLength, II.Rhythm.Strip.DefaultLength, II.Rhythm.Strip.DefaultLength * II.Rhythm.Strip.DefaultRespiratoryCoefficient, II.Rhythm.Strip.DefaultLength };
+    private static readonly double [] MonitorAmplitudes = { 1.0, 0.9, 0.9, 0.9 };
+    private static readonly string [] MonitorColors = { "#00e676", "#00e5ff", "#ffea00", "#ff5252" };
+    private readonly double [] [] _monitorPointSets = new double [4] [];
+    private string []? _twelveCanvasIds;
+    private double [] []? _twelvePointSets;
+    private double []? _twelveStripLengths;
+    private double []? _twelveAmplitudes;
+    private string []? _twelveDarkColors;
+    private string []? _twelvePinkColors;
+
+    private bool CanConnect => !_connecting && !String.IsNullOrWhiteSpace (_accession) && Uri.TryCreate (_serverAddress, UriKind.Absolute, out _);
+    private string StatusCssClass => _status == "Success" || _connected ? "ok" : (_status == "Not connected" ? "idle" : "err");
+    private string ConnectionStatusText => _connecting ? "Connecting to the training session…" : _status == "Success" ? "Live session connected" : _status == "Not connected" ? "Ready to connect" : _status;
 
     // Same-origin deployments (e.g. Cloudflare Pages Functions) proxy mirror_get.php
     // from this site's own origin, so that's the sane default -- see Blaze Receiver.Cloudflare.
@@ -151,7 +188,12 @@
         => _serverAddress = Nav.BaseUri;
 
     private async Task Connect () {
+        if (!CanConnect)
+            return;
+
+        _accession = _accession.Trim ().ToUpperInvariant ();
         _connecting = true;
+        _status = "Connecting";
         _mirror = new MirrorClientService (JS);
         _mirror.StatusChanged += (_, s) => InvokeAsync (() => { _status = s; StateHasChanged (); });
         _mirror.PhysiologyUpdated += OnPhysiologyUpdated;
@@ -177,6 +219,7 @@
 
         _trace = new EcgTraceEngine (_mirror.Physiology, _mirror.Timer_Simulation);
         _trace.SetActiveLeads (EcgTraceEngine.MonitorLeads);
+        InitializeTraceMetadata ();
         _connected = true;
 
         // The browser paints the latest snapshot on requestAnimationFrame. This timer only
@@ -203,23 +246,21 @@
             return;
 
         try {
+            DateTime now = DateTime.UtcNow;
+            if (now >= _nextVisibilityCheck) {
+                _nextVisibilityCheck = now.AddSeconds (1);
+                _pageVisible = await JS.InvokeAsync<bool> ("isPageVisible");
+            }
+            if (!_pageVisible)
+                return;
+
             if (_receiverView == ReceiverViews.Monitor) {
+                _monitorPointSets [0] = _trace.GetPointsFlat (Lead.Values.ECGII);
+                _monitorPointSets [1] = _trace.GetPointsFlat (Lead.Values.SPO2);
+                _monitorPointSets [2] = _trace.GetPointsFlat (Lead.Values.ETCO2);
+                _monitorPointSets [3] = _trace.GetPointsFlat (Lead.Values.ABP);
                 await JS.InvokeVoidAsync ("drawTraceBatch",
-                    new [] { "ecgCanvas", "plethCanvas", "co2Canvas", "artCanvas" },
-                    new [] {
-                        _trace.GetPointsFlat (Lead.Values.ECGII),
-                        _trace.GetPointsFlat (Lead.Values.SPO2),
-                        _trace.GetPointsFlat (Lead.Values.ETCO2),
-                        _trace.GetPointsFlat (Lead.Values.ABP),
-                    },
-                    new [] {
-                        II.Rhythm.Strip.DefaultLength,
-                        II.Rhythm.Strip.DefaultLength,
-                        II.Rhythm.Strip.DefaultLength * II.Rhythm.Strip.DefaultRespiratoryCoefficient,
-                        II.Rhythm.Strip.DefaultLength,
-                    },
-                    new [] { 1.0, 0.9, 0.9, 0.9 },
-                    new [] { "#00e676", "#00e5ff", "#ffea00", "#ff5252" });
+                    MonitorCanvasIds, _monitorPointSets, MonitorStripLengths, MonitorAmplitudes, MonitorColors);
             } else if (_receiverView == ReceiverViews.Defib) {
                 await JS.InvokeVoidAsync ("drawTraceBatch",
                     new [] { "defibEcgCanvas" },
@@ -229,27 +270,12 @@
                     new [] { "#00e676" },
                     new [] { _trace.GetSyncMarkers (Lead.Values.ECGII) });
             } else {
-                string leadColor = _pinkPaper ? "#000000" : "#00e676";
                 Lead.Values [] leads = EcgTraceEngine.TwelveLeads;
-                int tileCount = leads.Length + 1; // + bottom 10s Lead II rhythm strip
-                string [] canvasIds = new string [tileCount];
-                double [] [] pointSets = new double [tileCount] [];
-                double [] stripLengths = new double [tileCount];
-                double [] amplitudes = new double [tileCount];
-                string [] colors = new string [tileCount];
                 for (int i = 0; i < leads.Length; i++) {
-                    canvasIds [i] = LeadCanvasId (leads [i]);
-                    pointSets [i] = _trace.GetPointsFlat (leads [i]);
-                    stripLengths [i] = II.Rhythm.Strip.DefaultLength;
-                    amplitudes [i] = 1.0;
-                    colors [i] = leadColor;
+                    _twelvePointSets! [i] = _trace.GetPointsFlat (leads [i]);
                 }
-                canvasIds [leads.Length] = "twelveRhythmCanvas";
-                pointSets [leads.Length] = _trace.GetRhythmStripPoints ();
-                stripLengths [leads.Length] = EcgTraceEngine.RhythmStripLength;
-                amplitudes [leads.Length] = 1.0;
-                colors [leads.Length] = leadColor;
-                await JS.InvokeVoidAsync ("drawTraceBatch", canvasIds, pointSets, stripLengths, amplitudes, colors);
+                _twelvePointSets! [leads.Length] = _trace.GetRhythmStripPoints ();
+                await JS.InvokeVoidAsync ("drawTraceBatch", _twelveCanvasIds, _twelvePointSets, _twelveStripLengths, _twelveAmplitudes, _pinkPaper ? _twelvePinkColors : _twelveDarkColors);
             }
         } catch {
             // Canvas not yet mounted or page disposing; next tick will retry
@@ -309,6 +335,24 @@
             _ => EcgTraceEngine.MonitorLeads,
         });
         _trace?.SetRhythmStripActive (view == ReceiverViews.TwelveLead);
+        _renderLoop?.Change (0, view == ReceiverViews.TwelveLead ? 66 : 33);
+    }
+
+    private void InitializeTraceMetadata () {
+        Lead.Values [] leads = EcgTraceEngine.TwelveLeads;
+        int count = leads.Length + 1;
+        _twelveCanvasIds = new string [count];
+        _twelvePointSets = new double [count] [];
+        _twelveStripLengths = new double [count];
+        _twelveAmplitudes = Enumerable.Repeat (1.0, count).ToArray ();
+        _twelveDarkColors = Enumerable.Repeat ("#00e676", count).ToArray ();
+        _twelvePinkColors = Enumerable.Repeat ("#000000", count).ToArray ();
+        for (int i = 0; i < leads.Length; i++) {
+            _twelveCanvasIds [i] = LeadCanvasId (leads [i]);
+            _twelveStripLengths [i] = II.Rhythm.Strip.DefaultLength;
+        }
+        _twelveCanvasIds [leads.Length] = "twelveRhythmCanvas";
+        _twelveStripLengths [leads.Length] = EcgTraceEngine.RhythmStripLength;
     }
 
     private string ViewButtonClass (ReceiverViews view) => view == _receiverView ? "active" : "";

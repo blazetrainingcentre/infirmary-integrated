@@ -15,3 +15,7 @@ window.toggleMonitorFullscreen = function toggleMonitorFullscreen(elementId) {
 window.isMonitorFullscreen = function isMonitorFullscreen() {
     return !!document.fullscreenElement;
 };
+
+window.isPageVisible = function isPageVisible() {
+    return !document.hidden;
+};

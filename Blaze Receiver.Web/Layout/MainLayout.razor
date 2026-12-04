@@ -2,16 +2,45 @@
 
 <div class="app-shell">
     <header class="app-header">
-        <div class="brand">
-            <img src="img/blaze-icon.svg" alt="Blaze" class="brand-logo" />
-            <span class="brand-name">Blaze Simulator</span>
+        <div class="app-header-inner">
+            <a class="brand" href="https://www.blazetrainingcentre.in/" aria-label="Blaze Training Centre home">
+                <img src="img/blaze-banner.svg" alt="Blaze Training Centre" class="brand-lockup" />
+            </a>
+            <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="site-navigation" aria-expanded="@_menuOpen" @onclick="ToggleMenu">
+                <span></span><span></span><span></span>
+            </button>
+            <nav id="site-navigation" class="app-nav @(_menuOpen ? "open" : "")" aria-label="Training Centre navigation">
+                <a href="https://www.blazetrainingcentre.in/">Home</a>
+                <a href="https://www.blazetrainingcentre.in/courses">Courses</a>
+                <a href="https://www.blazetrainingcentre.in/quiz">Take Quiz</a>
+                <a href="https://www.blazetrainingcentre.in/schedule">Schedule</a>
+                <a href="https://www.blazetrainingcentre.in/certifications">Certifications</a>
+                <a href="https://www.blazetrainingcentre.in/about">About</a>
+                <a href="https://www.blazetrainingcentre.in/contact">Contact</a>
+                <a href="https://www.blazetrainingcentre.in/blog">Blog</a>
+                <a class="simulator-site-link" href="" aria-current="page">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>
+                    Simulator
+                </a>
+                <a class="enquire-link" href="https://www.blazetrainingcentre.in/contact"><span aria-hidden="true">♨</span> Enquire Now</a>
+            </nav>
         </div>
-        <nav class="app-nav">
-            <NavLink href="" Match="NavLinkMatch.All">Receive</NavLink>
-            <NavLink href="broadcast">Broadcast</NavLink>
-        </nav>
     </header>
+    <div class="simulator-nav-shell">
+        <div class="simulator-nav-inner">
+            <a class="simulator-title" href=""><span class="simulator-status-dot"></span><span><strong>Clinical Simulator</strong><small>Training workspace</small></span></a>
+            <nav class="simulator-nav" aria-label="Simulator navigation">
+                <NavLink href="" Match="NavLinkMatch.All"><span aria-hidden="true">▣</span> Receive</NavLink>
+                <NavLink href="broadcast"><span aria-hidden="true">◉</span> Broadcast</NavLink>
+            </nav>
+        </div>
+    </div>
     <main class="app-body">
         @Body
     </main>
 </div>
+
+@code {
+    private bool _menuOpen;
+    private void ToggleMenu () => _menuOpen = !_menuOpen;
+}

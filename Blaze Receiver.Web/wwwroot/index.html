@@ -21,11 +21,39 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <div class="boot-screen" role="status" aria-live="polite" aria-label="Clinical Simulator is loading">
+            <section class="boot-console">
+                <header class="boot-brand">
+                    <span class="boot-brand-panel"><img src="img/blaze-banner.svg" alt="Blaze Training Centre" /></span>
+                    <span class="boot-product">Clinical Simulator</span>
+                </header>
+
+                <div class="boot-display" aria-hidden="true">
+                    <div class="boot-display-grid"></div>
+                    <svg class="boot-ecg" viewBox="0 0 640 90" preserveAspectRatio="none">
+                        <path class="boot-ecg-glow" d="M0 48 H115 L140 48 L154 36 L168 65 L188 10 L212 78 L233 48 H310 L326 42 L342 54 L362 48 H640" />
+                        <path class="boot-ecg-line" d="M0 48 H115 L140 48 L154 36 L168 65 L188 10 L212 78 L233 48 H310 L326 42 L342 54 L362 48 H640" />
+                    </svg>
+                    <span class="boot-live"><i></i> SIMULATION SYSTEM</span>
+                </div>
+
+                <div class="boot-copy">
+                    <span class="boot-kicker">System startup</span>
+                    <h1>Preparing your clinical workspace</h1>
+                    <p>Loading monitoring tools, simulation controls and secure session access.</p>
+                </div>
+
+                <div class="boot-progress" aria-hidden="true">
+                    <div class="boot-progress-meta"><span>Initialising simulator</span><span class="loading-progress-text"></span></div>
+                    <div class="boot-progress-track"><span></span></div>
+                </div>
+
+                <div class="boot-modules" aria-hidden="true">
+                    <span><i></i> Runtime</span><span><i></i> Clinical displays</span><span><i></i> Controls</span>
+                </div>
+                <footer>For education and simulation only · Not for clinical use</footer>
+            </section>
+        </div>
     </div>
 
     <div id="blazor-error-ui">
@@ -34,9 +62,9 @@
         <span class="dismiss">🗙</span>
     </div>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
-    <script src="js/trace-canvas.js"></script>
+    <script src="js/trace-canvas.js?v=20261204-1"></script>
     <script src="js/aes-cbc.js"></script>
-    <script src="js/monitor.js"></script>
+    <script src="js/monitor.js?v=20261204-1"></script>
     <script src="js/audio.js?v=20261203-4"></script>
 </body>
 

@@ -20,28 +20,44 @@ function getTraceSurface(canvasId) {
     if (!canvas)
         return null;
 
-    surface = { canvas, ctx: canvas.getContext("2d") };
+    surface = {
+        canvas,
+        ctx: canvas.getContext("2d"),
+        cssWidth: canvas.clientWidth,
+        cssHeight: canvas.clientHeight,
+        dirty: true
+    };
+    surface.resizeObserver = new ResizeObserver(entries => {
+        const entry = entries[entries.length - 1];
+        const size = entry.contentRect;
+        surface.cssWidth = size.width;
+        surface.cssHeight = size.height;
+        surface.dirty = true;
+    });
+    surface.resizeObserver.observe(canvas);
     traceCanvasCache.set(canvasId, surface);
     return surface;
 }
 
 function sizeTraceSurface(surface) {
     const { canvas } = surface;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0)
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (!surface.dirty && surface.pixelRatio === pixelRatio)
+        return true;
+    if (surface.cssWidth <= 0 || surface.cssHeight <= 0)
         return false;
 
     // Preserve sharp traces on high-density screens. A cap of 2 prevents extreme mobile
     // DPR values from multiplying canvas work without a visible clinical benefit.
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(1, Math.round(rect.width * pixelRatio));
-    const height = Math.max(1, Math.round(rect.height * pixelRatio));
+    const width = Math.max(1, Math.round(surface.cssWidth * pixelRatio));
+    const height = Math.max(1, Math.round(surface.cssHeight * pixelRatio));
     if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
     }
 
     surface.pixelRatio = pixelRatio;
+    surface.dirty = false;
     return true;
 }
 
@@ -138,5 +154,7 @@ window.cancelTraceDrawing = function cancelTraceDrawing() {
         cancelAnimationFrame(traceAnimationFrame);
         traceAnimationFrame = 0;
     }
+    for (const surface of traceCanvasCache.values())
+        surface.resizeObserver?.disconnect();
     traceCanvasCache.clear();
 };
