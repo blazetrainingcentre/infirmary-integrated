@@ -406,9 +406,35 @@ details.panel .panel-body { padding: 0.9rem; border-top: 1px solid var(--blaze-b
     border-radius: 0;
     display: flex;
     flex-direction: column;
+    height: 100dvh;
+    max-height: 100dvh;
 }
 
-.monitor-screen:fullscreen .monitor-body { flex: 1; }
+/* True fullscreen has no page chrome above it, so (unlike the normal in-page
+   view) it's safe to let every fixed min-height collapse to 0 and let flex/grid
+   divide the real 100dvh instead -- this is what makes fullscreen landscape fit
+   without scrolling. */
+.monitor-screen:fullscreen .monitor-body,
+.monitor-screen:fullscreen .twelve-lead-body,
+.monitor-screen:fullscreen .defib-workstation-body { flex: 1; min-height: 0; }
+.monitor-screen:fullscreen .monitor-wave-bank,
+.monitor-screen:fullscreen .monitor-side,
+.monitor-screen:fullscreen .twelve-lead-grid,
+.monitor-screen:fullscreen .twelve-lead-stage { min-height: 0; }
+.monitor-screen:fullscreen .monitor-side { overflow-y: auto; }
+.monitor-screen:fullscreen .monitor-wave-row,
+.monitor-screen:fullscreen .monitor-param,
+.monitor-screen:fullscreen .twelve-lead-tile { min-height: 0; flex: 1; }
+.monitor-screen:fullscreen canvas.trace,
+.monitor-screen:fullscreen .twelve-lead-tile canvas.trace,
+.monitor-screen:fullscreen .twelve-rhythm-row,
+.monitor-screen:fullscreen .twelve-rhythm-row canvas.trace { min-height: 0; }
+.monitor-screen:fullscreen .defib-trace-stage { min-height: 0 !important; flex: 1; }
+
+@media (orientation: landscape) {
+    .monitor-screen:fullscreen .monitor-body { flex-direction: row; }
+    .monitor-screen:fullscreen .defib-workstation-body { grid-template-columns: minmax(0, 1fr) minmax(190px, 1fr) !important; }
+}
 
 .monitor-toolbar {
     display: flex;
@@ -533,6 +559,48 @@ canvas.trace {
     .monitor-body { flex-direction: column; }
     .monitor-side { width: 100%; flex-direction: row; flex-wrap: wrap; border-left: none; border-top: 1px solid #1c2534; }
     .monitor-param { min-width: 45%; }
+}
+
+/* Compact the monitor/defib/12-lead screens' vertical footprint on short viewports.
+   This is deliberately NOT gated on :fullscreen or orientation -- the fixed
+   min-heights below (sized for a desktop window) make these screens taller than a
+   phone's viewport in the ordinary in-page view too, in both portrait and landscape. */
+@media (max-height: 760px) {
+    .monitor-wave-row { min-height: 60px; }
+    .monitor-wave-row canvas.trace { min-height: 60px; }
+    .monitor-wave-row.ecg-wave canvas.trace { min-height: 82px; }
+    .monitor-param { min-height: 56px; }
+    .monitor-param-value { font-size: clamp(1.4rem, 4vw, 2.2rem); }
+    .defib-trace-stage { min-height: 150px !important; }
+    .defib-screen canvas.trace { min-height: 110px; }
+    .twelve-lead-tile, .twelve-lead-tile canvas.trace { min-height: 90px; }
+    .twelve-rhythm-row { min-height: 70px; }
+    .twelve-rhythm-row canvas.trace { min-height: 56px; }
+}
+
+@media (max-height: 520px) {
+    .monitor-toolbar { padding: 0.3rem 0.6rem; min-height: 0; }
+    .device-subtitle { display: none; }
+    .monitor-wave-row { min-height: 44px; }
+    .monitor-wave-row canvas.trace { min-height: 44px; }
+    .monitor-wave-row.ecg-wave canvas.trace { min-height: 62px; }
+    .monitor-param { min-height: 44px; padding: 0.3rem 0.5rem; }
+    .monitor-param-value { font-size: clamp(1.1rem, 4vw, 1.6rem); }
+    .device-statusbar, .ecg-specbar { padding: 0.2rem 0.6rem; }
+    .defib-trace-stage { min-height: 110px !important; }
+    .twelve-lead-tile, .twelve-lead-tile canvas.trace { min-height: 64px; }
+    .twelve-rhythm-row { min-height: 50px; }
+    .twelve-rhythm-row canvas.trace { min-height: 38px; }
+}
+
+/* Phones in landscape are usually wide enough (>720px) to keep the wave bank and
+   side panel side-by-side, but short enough that the side panel's row-wrap (3
+   wrapped rows of params) still overflows -- pull it back into a tight column so
+   its height matches the wave bank instead of stacking its own extra rows. */
+@media (orientation: landscape) and (max-height: 520px) {
+    .monitor-body { flex-direction: row; }
+    .monitor-side { width: clamp(120px, 20vw, 190px); flex-direction: column; flex-wrap: nowrap; border-left: 1px solid #1c2534; border-top: 0; }
+    .monitor-param { min-width: 0; }
 }
 
 /* ===================== Defib / Pacer panel =====================
@@ -943,7 +1011,6 @@ canvas.trace {
 .ecg-specbar { border-top-color: #2b3548; }
 .twelve-rhythm-row { min-height: 110px; border-top: 1px solid #253044; }
 .twelve-rhythm-row canvas.trace { min-height: 90px; }
-.twelve-lead-screen:fullscreen { height: 100vh; }
 
 @media (max-width: 1050px) {
     .defib-screen .monitor-body.defib-workstation-body { grid-template-columns: 1fr; }
