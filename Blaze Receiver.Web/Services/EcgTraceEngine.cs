@@ -64,7 +64,6 @@ namespace BlazeReceiver.Services {
 
         private readonly Physiology _physiology;
         private readonly System.Threading.Timer _beatScheduler;
-        private DateTime _nextBeatAt = DateTime.MinValue;
         private DateTime _nextBreathAt = DateTime.MinValue;
 
         public EcgTraceEngine (Physiology physiology, Timer timerSimulation) {
@@ -82,8 +81,8 @@ namespace BlazeReceiver.Services {
 
             _rhythmStripII = new Strip (Lead.Values.ECGII, RhythmStripLength, timerSimulation);
 
-            // Checks every 20ms whether it's time for the next beat -- cheap, and keeps pace
-            // with physiology changes (HR) applied mid-interval by the next Mirror update.
+            // Scrolls every active Strip and checks respiratory breath timing every 20ms --
+            // cardiac beats are no longer scheduled here (see OnPhysiologyEvent below).
             _beatScheduler = new System.Threading.Timer (_ => Tick (), null, 0, 20);
 
             // Draws the defibrillation/pacemaker artifacts the Defib panel's Shock/Pace
@@ -92,17 +91,70 @@ namespace BlazeReceiver.Services {
             _physiology.PhysiologyEvent += OnPhysiologyEvent;
         }
 
+        // Mirrors the desktop app's DeviceMonitor.OnPhysiologyEvent exactly: each case just
+        // forwards the one beat-fragment Physiology's own cascading cardiac timers just
+        // raised to every active Strip. Relying on these real events (instead of a single
+        // fixed-interval loop) is what makes AV blocks render correctly -- Physiology's
+        // timers already encode the PR-interval delay, Wenckebach's progressive lengthening,
+        // Mobitz/3rd-degree dropped and dissociated beats, etc.; the Strip simply needs the
+        // atrial and ventricular complexes drawn at the moments they actually occur, with the
+        // strip continuing to scroll (via Tick() below) in between.
         private void OnPhysiologyEvent (object? sender, Physiology.PhysiologyEventArgs e) {
             switch (e.EventType) {
                 case Physiology.PhysiologyEventTypes.Defibrillation:
-                    foreach (Strip s in Strips.Values)
-                        s.Add_Beat__Cardiac_Defibrillation (_physiology);
-                    _rhythmStripII.Add_Beat__Cardiac_Defibrillation (_physiology);
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Defibrillation (_physiology);
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Defibrillation (_physiology);
                     break;
+
                 case Physiology.PhysiologyEventTypes.PacermakerSpike:
-                    foreach (Strip s in Strips.Values)
-                        s.Add_Beat__Cardiac_Pacemaker (_physiology);
-                    _rhythmStripII.Add_Beat__Cardiac_Pacemaker (_physiology);
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Pacemaker (_physiology);
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Pacemaker (_physiology);
+                    break;
+
+                case Physiology.PhysiologyEventTypes.CardiacBaseline:
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Baseline (_physiology);
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Baseline (_physiology);
+                    break;
+
+                case Physiology.PhysiologyEventTypes.CardiacAtrialElectric:
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Atrial_Electrical (_physiology);
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
+                    break;
+
+                case Physiology.PhysiologyEventTypes.CardiacVentricularElectric:
+                    foreach (Lead.Values lead in _activeLeads) {
+                        Strip s = Strips [lead];
+                        s.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
+                        if (SyncMode)
+                            s.Add_Beat__Defib_Sync (_physiology);
+                    }
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
+
+                    // The web monitor uses the source app's SpO2 tone. Match its mechanical
+                    // trigger: pulseless rhythms (including asystole and PEA) stay silent --
+                    // this event simply never fires for them, so no extra gating is needed.
+                    Beat?.Invoke (this, EventArgs.Empty);
+                    break;
+
+                case Physiology.PhysiologyEventTypes.CardiacAtrialMechanical:
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Atrial_Mechanical (_physiology);
+                    break;
+
+                case Physiology.PhysiologyEventTypes.CardiacVentricularMechanical:
+                    foreach (Lead.Values lead in _activeLeads)
+                        Strips [lead].Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
+                    if (_rhythmStripActive)
+                        _rhythmStripII.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
                     break;
             }
         }
@@ -124,33 +176,6 @@ namespace BlazeReceiver.Services {
                 etco2.Add_Breath__Respiratory_Expiration (_physiology);
                 _nextBreathAt = DateTime.UtcNow.AddSeconds (System.Math.Max (0.5, _physiology.GetRRInterval));
             }
-
-            if (DateTime.UtcNow < _nextBeatAt)
-                return;
-
-            foreach (Lead.Values lead in _activeLeads) {
-                Strip s = Strips [lead];
-                s.Add_Beat__Cardiac_Baseline (_physiology);
-                s.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
-                s.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
-                if (SyncMode)
-                    s.Add_Beat__Defib_Sync (_physiology);
-                s.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
-            }
-
-            if (_rhythmStripActive) {
-                _rhythmStripII.Add_Beat__Cardiac_Baseline (_physiology);
-                _rhythmStripII.Add_Beat__Cardiac_Atrial_Electrical (_physiology);
-                _rhythmStripII.Add_Beat__Cardiac_Ventricular_Electrical (_physiology);
-                _rhythmStripII.Add_Beat__Cardiac_Ventricular_Mechanical (_physiology);
-            }
-
-            // The web monitor uses the source app's SpO2 tone. Match its mechanical
-            // trigger: pulseless rhythms (including asystole and PEA) stay silent.
-            if (_physiology.CardiacRhythm.HasVentricularPulse)
-                Beat?.Invoke (this, EventArgs.Empty);
-
-            _nextBeatAt = DateTime.UtcNow.AddSeconds (System.Math.Max (0.2, _physiology.GetHRInterval));
         }
 
         // Flattened [x0,y0,x1,y1,...] for cheap JS interop marshaling (avoids per-point objects).
@@ -197,6 +222,24 @@ namespace BlazeReceiver.Services {
                 List<double> times = new ();
                 foreach (II.Drawing.Event e in strip.Events)
                     if (e.Type == II.Drawing.Event.Types.Sync)
+                        times.Add (e.X);
+                return times.ToArray ();
+            }
+        }
+
+        // Times of pacemaker spike markers -- same Strip.Events list as sync markers, but
+        // filtered to Event.Types.Pacer and drawn with a visually distinct marker (a bright
+        // narrow spike rather than the sync triangle) so paced beats are distinguishable,
+        // matching the desktop app's pacer spike indicator.
+        public double [] GetPacerMarkers (Lead.Values lead) {
+            Strip strip = Strips [lead];
+            lock (strip.LockEvents) {
+                if (strip.Events is null)
+                    return Array.Empty<double> ();
+
+                List<double> times = new ();
+                foreach (II.Drawing.Event e in strip.Events)
+                    if (e.Type == II.Drawing.Event.Types.Pacer)
                         times.Add (e.X);
                 return times.ToArray ();
             }

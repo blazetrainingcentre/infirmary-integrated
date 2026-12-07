@@ -58,6 +58,15 @@ namespace BlazeReceiver.Services {
             Timer_Simulation.Set (SimulationIntervalMs);
             Timer_Simulation.Start ();
 
+            // Drives Physiology's own cascading cardiac/respiratory timers (PR interval,
+            // AV block/Wenckebach dropped-beat logic, pacemaker spike timing, etc.) --
+            // exactly as the desktop app's Control.axaml.cs wires Timer_Simulation.Tick to
+            // Physiology.ProcessTimers. Without this, Physiology.Load() (below) still starts
+            // those timers fresh on every Mirror update, but they never tick forward, so the
+            // CardiacAtrialElectric/CardiacVentricularElectric/PacermakerSpike events those
+            // timers raise (which EcgTraceEngine now draws from) would never fire.
+            Timer_Simulation.Tick += Physiology.ProcessTimers;
+
             Mirror.TimerUpdate.Tick += OnPollTick;
 
             // Pumps both Timers; Timer.Process() is cheap (just a DateTime check)
@@ -152,6 +161,7 @@ namespace BlazeReceiver.Services {
         }
 
         public void Dispose () {
+            Timer_Simulation.Tick -= Physiology.ProcessTimers;
             _pump.Dispose ();
             Mirror.TimerUpdate.Dispose ();
             Timer_Simulation.Dispose ();

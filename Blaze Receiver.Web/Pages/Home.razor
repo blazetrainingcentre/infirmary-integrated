@@ -260,7 +260,9 @@
                 _monitorPointSets [2] = _trace.GetPointsFlat (Lead.Values.ETCO2);
                 _monitorPointSets [3] = _trace.GetPointsFlat (Lead.Values.ABP);
                 await JS.InvokeVoidAsync ("drawTraceBatch",
-                    MonitorCanvasIds, _monitorPointSets, MonitorStripLengths, MonitorAmplitudes, MonitorColors);
+                    MonitorCanvasIds, _monitorPointSets, MonitorStripLengths, MonitorAmplitudes, MonitorColors,
+                    new [] { System.Array.Empty<double> (), System.Array.Empty<double> (), System.Array.Empty<double> (), System.Array.Empty<double> () },
+                    new [] { _trace.GetPacerMarkers (Lead.Values.ECGII), System.Array.Empty<double> (), System.Array.Empty<double> (), System.Array.Empty<double> () });
             } else if (_receiverView == ReceiverViews.Defib) {
                 await JS.InvokeVoidAsync ("drawTraceBatch",
                     new [] { "defibEcgCanvas" },
@@ -268,7 +270,8 @@
                     new [] { II.Rhythm.Strip.DefaultLength },
                     new [] { 1.0 },
                     new [] { "#00e676" },
-                    new [] { _trace.GetSyncMarkers (Lead.Values.ECGII) });
+                    new [] { _trace.GetSyncMarkers (Lead.Values.ECGII) },
+                    new [] { _trace.GetPacerMarkers (Lead.Values.ECGII) });
             } else {
                 Lead.Values [] leads = EcgTraceEngine.TwelveLeads;
                 for (int i = 0; i < leads.Length; i++) {

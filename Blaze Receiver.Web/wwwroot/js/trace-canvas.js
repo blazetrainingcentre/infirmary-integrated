@@ -111,6 +111,22 @@ function paintTrace(trace) {
             ctx.fill();
         }
     }
+
+    // Pacemaker spike marker: a real pacer's electrical spike is near-instantaneous and
+    // otherwise invisible at ECG scale, so (like a real monitor) it's drawn as an artificially
+    // tall, narrow vertical line spanning the full trace height -- visually distinct from the
+    // sync triangle above, in the pacer's own bright cyan.
+    if (trace.pacers && trace.pacers.length) {
+        ctx.strokeStyle = "#38e0ff";
+        ctx.lineWidth = Math.max (1, 1 * pixelRatio);
+        for (const eventX of trace.pacers) {
+            const px = eventX * multX;
+            ctx.beginPath ();
+            ctx.moveTo (px, 0);
+            ctx.lineTo (px, height);
+            ctx.stroke ();
+        }
+    }
 }
 
 function paintLatestTraceBatch() {
@@ -129,7 +145,7 @@ function paintLatestTraceBatch() {
         traceAnimationFrame = requestAnimationFrame(paintLatestTraceBatch);
 }
 
-window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengths, amplitudes, strokeColors, eventSets) {
+window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengths, amplitudes, strokeColors, eventSets, pacerSets) {
     const count = Math.min(canvasIds.length, pointSets.length, stripLengths.length, amplitudes.length, strokeColors.length);
     const batch = new Array(count);
     for (let i = 0; i < count; i++) {
@@ -139,7 +155,8 @@ window.drawTraceBatch = function drawTraceBatch(canvasIds, pointSets, stripLengt
             stripLengthSeconds: stripLengths[i],
             amplitude: amplitudes[i],
             strokeColor: strokeColors[i],
-            events: eventSets ? eventSets[i] : null
+            events: eventSets ? eventSets[i] : null,
+            pacers: pacerSets ? pacerSets[i] : null
         };
     }
 
